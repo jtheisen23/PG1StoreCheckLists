@@ -14,6 +14,7 @@ export {
   canManageUsers,
   canManageLocations,
   canManageEmail,
+  roleChangeProblem,
   canAssignActions,
   canVerifyActions,
   canSeeDashboard,

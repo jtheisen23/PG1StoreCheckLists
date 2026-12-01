@@ -61,6 +61,28 @@ export function canManageLocations(user: RoleHolder) {
 }
 
 /**
+ * Whether `actor` may give `target` the role `to`. Null when they may,
+ * otherwise why not, in words for the form.
+ *
+ * Nobody changes their own role. An administrator who demotes themselves by
+ * mistake cannot undo it, and if they were the only one the organization has
+ * no administrator left; asking a second administrator costs a minute. Which
+ * stores someone sees is not a role, so an administrator may still change
+ * their own access.
+ */
+export function roleChangeProblem(
+  actor: RoleHolder & { id: string },
+  target: RoleHolder & { id: string },
+  to: Role,
+): string | null {
+  if (!canManageUsers(actor)) return "Administrator access is required.";
+  if (actor.id === target.id && to !== target.role) {
+    return "You can't change your own role. Another administrator has to, so the organization can't lose its last administrator by accident.";
+  }
+  return null;
+}
+
+/**
  * Connecting the company's mail account and deciding who is emailed what.
  * Administrators only: the account sends as the company, and a rule can put
  * every store's results in somebody's inbox.

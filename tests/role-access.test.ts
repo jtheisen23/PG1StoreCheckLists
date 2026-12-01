@@ -9,6 +9,7 @@ import {
   canManageTemplates,
   canManageUsers,
   canSeeDashboard,
+  roleChangeProblem,
   canVerifyActions,
   isLeader,
 } from "../src/lib/role-access";
@@ -55,6 +56,30 @@ test("only an administrator can connect email or decide who is emailed", () => {
   assert.equal(canManageEmail(as(Role.ADMIN)), true);
   for (const role of NOT_ADMIN) {
     assert.equal(canManageEmail(as(role)), false, `${role} must not manage email`);
+  }
+});
+
+test("an administrator changes other people's roles, never their own", () => {
+  const admin = { id: "a1", role: Role.ADMIN };
+  const otherAdmin = { id: "a2", role: Role.ADMIN };
+  const gm = { id: "g1", role: Role.GM };
+
+  assert.equal(roleChangeProblem(admin, gm, Role.OPERATOR), null);
+  assert.equal(roleChangeProblem(admin, gm, Role.ADMIN), null);
+  // Another administrator can demote one; you cannot demote yourself.
+  assert.equal(roleChangeProblem(admin, otherAdmin, Role.GM), null);
+  assert.match(roleChangeProblem(admin, admin, Role.GM)!, /can't change your own role/);
+  // Saving your own access with your role unchanged is fine.
+  assert.equal(roleChangeProblem(admin, admin, Role.ADMIN), null);
+
+  for (const role of NOT_ADMIN) {
+    assert.match(
+      roleChangeProblem({ id: "x", role }, gm, Role.MANAGER)!,
+      /Administrator access/,
+      `${role} must not change anyone's role`,
+    );
+    // Least of all their own.
+    assert.notEqual(roleChangeProblem({ id: "x", role }, { id: "x", role }, Role.ADMIN), null);
   }
 });
 

@@ -1,7 +1,7 @@
 import "server-only";
 
 import { prisma } from "@/lib/db";
-import type { DirectoryOptions } from "@/components/new-user-form";
+import type { DirectoryOptions } from "@/components/access-fields";
 
 /** Regions, districts and stores an administrator can assign someone to. */
 export async function getDirectoryOptions(
