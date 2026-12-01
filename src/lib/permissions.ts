@@ -13,6 +13,7 @@ export {
   canManageTemplates,
   canManageUsers,
   canManageLocations,
+  canManageEmail,
   canAssignActions,
   canVerifyActions,
   canSeeDashboard,

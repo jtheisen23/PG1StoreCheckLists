@@ -85,7 +85,7 @@ export function NotifyForm({
             style={{ background: "var(--warn-bg)", color: "var(--warn)" }}
           >
             No mail account is connected yet, so these addresses are saved but
-            nothing is being sent. See EMAIL.md for the two settings it needs.
+            nothing is being sent. Connect one under Admin → Email.
           </p>
         ) : null}
 

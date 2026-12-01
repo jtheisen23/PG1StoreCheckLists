@@ -12,6 +12,7 @@ export const ACTION_GROUPS = {
   schedule: { label: "Schedules", prefixes: ["schedule."] },
   stores: { label: "Stores & structure", prefixes: ["location.", "district.", "region."] },
   people: { label: "People & sign-ins", prefixes: ["user.", "org."] },
+  email: { label: "Email", prefixes: ["email.", "email_rule."] },
 } as const;
 
 export type ActionGroup = keyof typeof ACTION_GROUPS;

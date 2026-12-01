@@ -5,6 +5,7 @@ import { SubmissionStatus } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import type { SessionUser } from "@/lib/auth";
 import { logActivity } from "@/lib/activity";
+import { notifyCloseNeedsBetter } from "./notifications";
 import { businessDateKey } from "@/lib/time";
 import {
   closeDateFor,
@@ -217,8 +218,9 @@ export async function submitCloseRating(
   });
 
   let count = 0;
+  let closers = new Map<string, CloseCloser>();
   if (fresh.length) {
-    const closers = await findClosers(
+    closers = await findClosers(
       location.id,
       location.timezone,
       payload.closeDate,
@@ -298,6 +300,34 @@ export async function submitCloseRating(
           note: c.note,
         })),
       },
+    });
+  }
+
+  // Somebody covering the store hears about a poor close the morning it is
+  // rated: a fresh Needs better, or a rater changing their own verdict to one.
+  const poor = [
+    ...(count > 0
+      ? fresh
+          .filter((verdict) => verdict.acceptable !== true)
+          .map((verdict) => ({ areaId: verdict.areaId, note: normalizeNote(false, verdict.note) }))
+      : []),
+    ...corrections
+      .filter((correction) => !correction.acceptable && correction.was !== false)
+      .map((correction) => ({ areaId: correction.areaId, note: correction.note })),
+  ];
+  if (poor.length) {
+    notifyCloseNeedsBetter({
+      orgId: user.orgId,
+      locationId: location.id,
+      storeCode: location.code,
+      storeName: location.name,
+      closeDate,
+      ratedBy: user.name,
+      areas: poor.map(({ areaId, note }) => {
+        const area = areaById.get(areaId)!;
+        const closer = area.templateId ? closers.get(area.templateId) : undefined;
+        return { area: area.name, note, closedBy: closer?.name ?? null };
+      }),
     });
   }
 

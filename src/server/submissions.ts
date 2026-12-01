@@ -333,6 +333,9 @@ export async function submitChecklist(
   });
 
   notifySubmission({
+    orgId: user.orgId,
+    templateId: template.id,
+    locationId: location.id,
     recipients: template.notifyEmails,
     checklistName: template.name,
     storeCode: location.code,

@@ -2,10 +2,17 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  REPORT_STORE_LIMIT,
+  buildActionAssignedEmail,
+  buildCloseNeedsBetterEmail,
+  buildDailyReportEmail,
   buildSubmissionEmail,
+  buildTestEmail,
+  dailyReportSubject,
   isEmail,
   parseRecipients,
   submissionSubject,
+  type DailyReportInput,
   type SubmissionEmailInput,
 } from "../src/lib/email-content";
 
@@ -152,4 +159,128 @@ test("address checking catches the mistakes people actually make", () => {
   assert.ok(!isEmail("audits @pg1restaurants.com"));
   assert.ok(!isEmail("audits@@pg1restaurants.com"));
   assert.ok(!isEmail(""));
+});
+
+// --- the other emails ------------------------------------------------------------
+
+function report(over: Partial<DailyReportInput> = {}): DailyReportInput {
+  return {
+    orgName: "PG1 Restaurants",
+    day: "Monday, November 30, 2026",
+    scope: "Your 3 stores",
+    rate: 75,
+    previousRate: 80,
+    stores: [
+      { code: "4049", name: "Hixson", manager: "Rudy Rojas", due: 4, done: 2, rate: 50 },
+      { code: "4050", name: "Ooltewah", manager: null, due: 4, done: 3, rate: 75 },
+      { code: "4051", name: "Brainerd", manager: "Ana Lee", due: 4, done: 4, rate: 100 },
+    ],
+    actions: { open: 7, overdue: 2, olderThan14: 1 },
+    failing: [{ label: "Walk-in cooler at or below 41°F", checklist: "Food Safety Audit", failures: 3 }],
+    url: "https://checklists.pg1.test/dashboard",
+    ...over,
+  };
+}
+
+test("the daily report's subject carries the day, the rate and how many stores missed", () => {
+  assert.equal(
+    dailyReportSubject(report()),
+    "Daily report — Monday, November 30, 2026 — 75% done, 2 stores missed checklists",
+  );
+  assert.equal(
+    dailyReportSubject(report({ rate: null, stores: [] })),
+    "Daily report — Monday, November 30, 2026 — nothing was due",
+  );
+});
+
+test("the daily report lists only stores that missed something, worst first as given", () => {
+  const { text, html } = buildDailyReportEmail(report());
+  assert.match(text, /#4049 Hixson — 2 of 4 \(50%\), 2 missed · Rudy Rojas/);
+  assert.match(text, /#4050 Ooltewah/);
+  assert.doesNotMatch(text, /#4051 Brainerd/);
+  assert.match(text, /1 store completed everything/);
+  assert.match(text, /▼ down 5 pts on the same day last week/);
+  assert.match(text, /7 open, 2 past due, 1 older than 14 days/);
+  assert.match(text, /Walk-in cooler at or below 41°F \(Food Safety Audit\) — 3×/);
+  // A status carries a word and a shape, not only a colour.
+  assert.match(html, /● 50%/);
+  assert.match(html, /◆ 75%/);
+  assert.match(html, /Open the dashboard/);
+});
+
+test("a long list stops and points at the dashboard", () => {
+  const stores = Array.from({ length: REPORT_STORE_LIMIT + 5 }, (_, i) => ({
+    code: String(1000 + i),
+    name: `Store ${i}`,
+    manager: null,
+    due: 2,
+    done: 1,
+    rate: 50,
+  }));
+  const { text } = buildDailyReportEmail(report({ stores }));
+  assert.match(text, /…and 5 more on the dashboard/);
+});
+
+test("a day where every store finished says so", () => {
+  const { html } = buildDailyReportEmail(
+    report({ rate: 100, previousRate: 100, stores: [{ code: "1", name: "A", manager: null, due: 2, done: 2, rate: 100 }] }),
+  );
+  assert.match(html, /Every store completed everything it owed/);
+});
+
+test("report content is escaped", () => {
+  const { html } = buildDailyReportEmail(
+    report({ stores: [{ code: "1", name: "<script>x</script>", manager: null, due: 2, done: 0, rate: 0 }] }),
+  );
+  assert.ok(!html.includes("<script>x</script>"));
+});
+
+test("an assigned action says what, where, how urgent and by when", () => {
+  const { subject, text, html } = buildActionAssignedEmail({
+    orgName: "PG1 Restaurants",
+    title: "Walk-in cooler — at or below 41°F",
+    description: "Read 46°F at open.",
+    storeCode: "4049",
+    storeName: "Hixson",
+    priority: "Critical",
+    critical: true,
+    due: "Tue, Dec 1, 2:00 PM",
+    assigneeName: "Rudy Rojas",
+    assignedBy: "Ana Lee",
+    url: "https://checklists.pg1.test/actions/a1",
+  });
+  assert.equal(subject, "[CRITICAL] Action assigned — #4049 Hixson — Walk-in cooler — at or below 41°F");
+  assert.match(text, /Assigned to Rudy Rojas by Ana Lee/);
+  assert.match(text, /Priority: Critical · Due Tue, Dec 1, 2:00 PM/);
+  assert.match(html, /Open the action/);
+});
+
+test("a poor close names the areas, who closed them and what the opener wrote", () => {
+  const { subject, text } = buildCloseNeedsBetterEmail({
+    orgName: "PG1 Restaurants",
+    storeCode: "4049",
+    storeName: "Hixson",
+    closeDate: "Monday, November 30, 2026",
+    ratedBy: "Rudy Rojas",
+    areas: [
+      { area: "Grill", note: "Flat-top not scraped", closedBy: "Sam Park" },
+      { area: "Backroom", note: "Boxes on the floor", closedBy: null },
+    ],
+    url: null,
+  });
+  assert.equal(subject, "Close needs better — #4049 Hixson — Grill, Backroom");
+  assert.match(text, /Grill — closed by Sam Park/);
+  assert.match(text, /"Flat-top not scraped"/);
+  assert.doesNotMatch(text, /See the store/);
+});
+
+test("the test email says where it came from", () => {
+  const { subject, text } = buildTestEmail({
+    orgName: "PG1 Restaurants",
+    sentBy: "Ana Lee",
+    from: '"PG1 Checklists" <checklists@pg1.test>',
+    url: null,
+  });
+  assert.equal(subject, "Test email from PG1 Restaurants Checklists");
+  assert.match(text, /checklists@pg1\.test/);
 });

@@ -15,7 +15,7 @@ import { describeWeekdays } from "@/lib/weekdays";
 import { BulkAddPanel } from "./bulk-add-panel";
 import { PublishControls } from "./publish-controls";
 import { NotifyForm } from "./notify-form";
-import { emailConfigured } from "@/lib/email";
+import { mailStatus } from "@/lib/email";
 
 export const metadata: Metadata = { title: "Edit checklist" };
 export const dynamic = "force-dynamic";
@@ -167,7 +167,7 @@ export default async function TemplateBuilderPage({
         <NotifyForm
           templateId={template.id}
           recipients={template.notifyEmails}
-          emailReady={emailConfigured()}
+          emailReady={(await mailStatus(user.orgId)).driver === "smtp"}
         />
       </div>
 

@@ -34,6 +34,10 @@ model Organization {
   closeAreas   CloseArea[]
   closeRatings CloseRating[]
   subSpecs     SubSpec[]
+
+  emailAccount    EmailAccount?
+  emailRules      EmailRule[]
+  emailDeliveries EmailDelivery[]
 }
 
 model Region {
@@ -674,4 +678,85 @@ model ActivityLog {
   @@index([orgId, locationId, createdAt])
   @@index([userId, createdAt])
   @@index([entityType, entityId])
+}
+
+// ---------------------------------------------------------------------------
+// Email — the account the app sends from, the rules for what it sends, and a
+// record of what went out
+// ---------------------------------------------------------------------------
+
+/// What makes an email go out. Each one is a rule an administrator turns on in
+/// Admin → Email; `src/lib/email-rules.ts` says what each means.
+enum EmailTrigger {
+  CHECKLIST_COMPLETED // any checklist is completed
+  CHECKLIST_FAILED // a checklist scores below its pass mark, or a critical item fails
+  CRITICAL_FAILURE // a critical item fails
+  ACTION_ASSIGNED // a corrective action is assigned to someone
+  CLOSE_NEEDS_BETTER // an opener rates last night's close Needs better
+  DAILY_REPORT // each morning: yesterday's execution, for each recipient's own stores
+}
+
+/// The Google account the app sends from, connected in Admin → Email.
+/// Deployment settings (GMAIL_USER, SMTP_HOST) take precedence when present.
+model EmailAccount {
+  id       String  @id @default(cuid())
+  orgId    String  @unique
+  address  String
+  /// The App Password, encrypted with a key derived from AUTH_SECRET
+  /// (`src/lib/secret-box.ts`). Never shown again once saved.
+  secret   String
+  /// The name recipients see beside the address.
+  fromName String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+}
+
+/// One rule: when this happens, email these people.
+model EmailRule {
+  id          String       @id @default(cuid())
+  orgId       String
+  trigger     EmailTrigger
+  enabled     Boolean      @default(true)
+  /// People holding these roles who cover the store involved, worked out from
+  /// their scopes. On the daily report, each gets only their own stores.
+  roles       Role[]
+  /// Fixed addresses. On the daily report they get the whole company.
+  emails      String[]
+  /// Checklist triggers only: just these checklists. Empty means every one.
+  templateIds String[]
+  /// ACTION_ASSIGNED only: email the person the action is assigned to.
+  toAssignee  Boolean      @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  org        Organization    @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  deliveries EmailDelivery[]
+
+  @@index([orgId, trigger])
+}
+
+/// Every email the app tried to send, and whether it went. Outlives the rule
+/// that sent it.
+model EmailDelivery {
+  id         String   @id @default(cuid())
+  orgId      String
+  ruleId     String?
+  /// An EmailTrigger, or TEST / CHECKLIST_RECIPIENTS.
+  kind       String
+  subject    String
+  recipients String[]
+  sent       Boolean
+  error      String?
+  /// Set on a send that must happen once — a recipient's report for a day.
+  dedupeKey  String?  @unique
+  createdAt  DateTime @default(now())
+
+  org  Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  rule EmailRule?   @relation(fields: [ruleId], references: [id], onDelete: SetNull)
+
+  @@index([orgId, createdAt])
 }
