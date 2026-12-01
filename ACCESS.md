@@ -69,6 +69,30 @@ place leaves a second key to the building lying under the mat.
 - The reset is written to the activity log against that account, so an
   out-of-band password change is visible afterwards rather than silent.
 
+## Changing someone's role or stores
+
+Admin → People → **Edit role & access** on anyone's row. It opens with their
+role and the stores, districts or regions they see already ticked; change
+either and save. It applies on their next page — nobody is signed out, because
+the app checks a person's role and stores on every request.
+
+- **Nobody changes their own role.** Another administrator has to. An
+  administrator who demotes themselves by mistake cannot undo it, and if they
+  were the only one, the organization would have none left.
+- **An administrator always sees every store**, so choosing that role hides the
+  store list.
+- **Changing the role keeps the stores.** Promoting a general manager to
+  operator leaves them on the store they run.
+- **A closed store they hold is kept** even though closed stores are not listed,
+  so it is theirs again if it reopens.
+- **The roster wins on its next import.** A roster import replaces the stores of
+  everyone it names, so a change made here to somebody on the roster lasts
+  until the roster is imported again. Change the roster too.
+
+Every change is in the activity log under People & sign-ins
+(`user.role_changed`, `user.access_changed`), saying what it was before and
+after.
+
 ## What does not exist yet
 
 There is no "forgot my password" email, because it needs a mail account

@@ -74,7 +74,8 @@ region, district and store.
 - People and access: roles plus a scope (whole org, regions, districts or
   named stores) that decides exactly which stores someone can see and act on.
   **Add person** sits on the dashboard as well as the People screen, so an
-  admin can onboard someone without leaving what they were looking at.
+  admin can onboard someone without leaving what they were looking at, and
+  **Edit role & access** on anyone's row changes their role or stores later.
 - **Email**: connect the company's Google account in the app, then add rules —
   a daily execution report each morning, and alerts when a checklist or a
   critical item fails, an action is assigned, or a close is rated Needs

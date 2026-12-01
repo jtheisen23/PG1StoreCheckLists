@@ -21,7 +21,10 @@ npm run typecheck && npm test && npm run build
   database. Keep them there: `tests/role-access.test.ts` asserts that only an
   ADMIN can manage checklists, people and stores, and walks every role in the
   schema so a new one cannot slip through on a fallback. A rule nobody can
-  test is a rule nobody notices loosening.
+  test is a rule nobody notices loosening. `roleChangeProblem` lives there
+  too: nobody changes their own role, so an organization cannot demote its
+  last administrator by accident. Role and stores share one form,
+  `components/access-fields.tsx`, for adding a person and editing one.
 - **Scoping is not optional.** Any query touching store data must be filtered
   by `getAccessibleLocationIds(user)` (or `assertLocationAccess`). Role alone
   is never sufficient — a user's `UserScope` rows decide what they can see.

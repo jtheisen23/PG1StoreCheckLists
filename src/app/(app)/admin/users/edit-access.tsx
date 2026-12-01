@@ -1,0 +1,165 @@
+"use client";
+
+import { useActionState, useEffect, useState, type ReactNode } from "react";
+import { useFormStatus } from "react-dom";
+import type { Role, ScopeLevel } from "@prisma/client";
+
+import { Button } from "@/components/buttons";
+import { usePreservedForm } from "@/components/preserve-form";
+import { AccessFields, type DirectoryOptions } from "@/components/access-fields";
+import { updateUserAccess, type FormState } from "@/server/admin-service";
+
+export interface PersonAccess {
+  id: string;
+  name: string;
+  role: Role;
+  level: ScopeLevel;
+  /** Ids at `level` they hold now. */
+  picked: string[];
+  /** Holds more than one kind — regions and stores, say. */
+  mixed: boolean;
+}
+
+function Save() {
+  const { pending } = useFormStatus();
+  return (
+    <Button type="submit" variant="primary" disabled={pending}>
+      {pending ? "Saving…" : "Save changes"}
+    </Button>
+  );
+}
+
+function EditAccessForm({
+  person,
+  directory,
+  isSelf,
+  onSaved,
+  onCancel,
+}: {
+  person: PersonAccess;
+  directory: DirectoryOptions;
+  isSelf: boolean;
+  onSaved: (message: string) => void;
+  onCancel: () => void;
+}) {
+  const [state, action] = useActionState<FormState, FormData>(updateUserAccess, {});
+  const form = usePreservedForm(state);
+
+  // Saved: the row above now shows the new role and stores, so the panel closes.
+  useEffect(() => {
+    if (state.ok) onSaved(state.message ?? "Saved.");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state]);
+
+  return (
+    <form {...form.props} action={action} className="flex flex-col gap-3.5">
+      <input type="hidden" name="userId" value={person.id} />
+      <AccessFields
+        directory={directory}
+        initialRole={person.role}
+        initialLevel={person.level}
+        initialPicked={person.picked}
+        followRole={false}
+        roleLocked={isSelf}
+        state={state}
+      />
+
+      {person.mixed ? (
+        <p className="rounded-lg px-3 py-2 text-[12px]" style={{ background: "var(--warn-bg)", color: "var(--warn)" }}>
+          ◆ {person.name} holds a mix of regions, districts and stores. Saving keeps only what is
+          chosen under Sees.
+        </p>
+      ) : null}
+      <p className="text-faint text-[12px]">
+        A roster import replaces the stores of everyone it names, so if {person.name} is on the
+        roster, change it there too or the next import will put it back.
+      </p>
+
+      {state.error ? (
+        <p
+          role="alert"
+          className="rounded-lg px-3 py-2 text-[12px]"
+          style={{ background: "var(--fail-bg)", color: "var(--fail)" }}
+        >
+          ✕ {state.error}
+        </p>
+      ) : null}
+
+      <div className="flex gap-2">
+        <Save />
+        <Button type="button" variant="ghost" onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/**
+ * One person on the People list. The details and the existing actions are
+ * drawn by the server; this adds "Edit role & access", which opens beneath the
+ * row at full width so the store list is usable on a phone.
+ */
+export function PersonRow({
+  person,
+  directory,
+  isSelf,
+  actions,
+  children,
+}: {
+  person: PersonAccess;
+  directory: DirectoryOptions;
+  isSelf: boolean;
+  actions: ReactNode;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const [saved, setSaved] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!saved) return;
+    const timer = setTimeout(() => setSaved(null), 8000);
+    return () => clearTimeout(timer);
+  }, [saved]);
+
+  return (
+    <li className="border-b px-4 py-3.5 last:border-b-0">
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          {children}
+          {saved ? (
+            <p role="status" className="mt-1 text-[12px]" style={{ color: "var(--pass)" }}>
+              ✓ {saved}
+            </p>
+          ) : null}
+        </div>
+        <div className="flex shrink-0 flex-col items-end gap-1.5">
+          {actions}
+          <button
+            type="button"
+            onClick={() => setOpen((value) => !value)}
+            aria-expanded={open}
+            className="text-[12px] font-medium"
+            style={{ color: "var(--info)" }}
+          >
+            {open ? "Close" : "Edit role & access"}
+          </button>
+        </div>
+      </div>
+      {open ? (
+        <div className="mt-3 rounded-lg border px-4 py-4" style={{ background: "var(--surface)" }}>
+          <EditAccessForm
+            person={person}
+            directory={directory}
+            isSelf={isSelf}
+            onSaved={(message) => {
+              setOpen(false);
+              setSaved(message);
+            }}
+            onCancel={() => setOpen(false)}
+          />
+        </div>
+      ) : null}
+    </li>
+  );
+}

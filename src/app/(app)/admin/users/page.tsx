@@ -7,10 +7,13 @@ import { Badge, Card, EmptyState, PageHeader } from "@/components/ui";
 import { relativeTime } from "@/lib/time";
 import { toggleUserActive } from "@/server/admin-service";
 import { ResetPassword } from "./reset-password";
+import { PersonRow, type PersonAccess } from "./edit-access";
 import { RosterPanel } from "./roster-panel";
 import { knownEmailDomains } from "@/server/email-domains";
 import { NewUserForm } from "@/components/new-user-form";
 import { getDirectoryOptions } from "@/server/directory";
+import { DEFAULT_SCOPE } from "@/components/access-fields";
+import type { Role, ScopeLevel } from "@prisma/client";
 
 export const metadata: Metadata = { title: "People" };
 export const dynamic = "force-dynamic";
@@ -35,6 +38,9 @@ export default async function UsersPage() {
         scopes: {
           select: {
             level: true,
+            regionId: true,
+            districtId: true,
+            locationId: true,
             region: { select: { name: true } },
             district: { select: { name: true } },
             location: { select: { name: true, code: true } },
@@ -83,59 +89,60 @@ export default async function UsersPage() {
             <Card className="overflow-hidden">
               <ul>
                 {people.map((person) => (
-                  <li
+                  <PersonRow
                     key={person.id}
-                    className="flex items-start gap-3 border-b px-4 py-3.5 last:border-b-0"
+                    person={accessOf(person)}
+                    directory={directory}
+                    isSelf={person.id === user.id}
+                    actions={
+                      /*
+                        Setting a password is offered on your own row too. An
+                        administrator who set the organization up was signed in by
+                        that act and may never have typed their password — which
+                        is exactly when they cannot sign in anywhere else.
+                        Deactivating yourself stays off the table.
+                      */
+                      <>
+                        {person.id === user.id ? (
+                          <span className="text-faint text-[12px]">You</span>
+                        ) : null}
+                        <ResetPassword
+                          userId={person.id}
+                          name={person.id === user.id ? "yourself" : person.name}
+                        />
+                        {person.id === user.id ? null : (
+                          <form action={toggleUserActive}>
+                            <input type="hidden" name="userId" value={person.id} />
+                            <button
+                              type="submit"
+                              className="text-[12px] font-medium"
+                              style={{
+                                color: person.active ? "var(--fail)" : "var(--info)",
+                              }}
+                            >
+                              {person.active ? "Deactivate" : "Reactivate"}
+                            </button>
+                          </form>
+                        )}
+                      </>
+                    }
                   >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="text-[14px] font-medium">{person.name}</p>
-                        <Badge tone={person.active ? "neutral" : "fail"}>
-                          {person.active ? ROLE_LABELS[person.role] : "Deactivated"}
-                        </Badge>
-                      </div>
-                      <p className="text-muted mt-0.5 text-[12px]">
-                        {person.email}
-                        {person.lastLoginAt
-                          ? ` · last signed in ${relativeTime(person.lastLoginAt)}`
-                          : " · never signed in"}
-                      </p>
-                      <p className="text-faint mt-1 text-[12px]">
-                        {describeScopes(person.scopes)}
-                      </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-[14px] font-medium">{person.name}</p>
+                      <Badge tone={person.active ? "neutral" : "fail"}>
+                        {person.active ? ROLE_LABELS[person.role] : "Deactivated"}
+                      </Badge>
                     </div>
-
-                    {/*
-                      Setting a password is offered on your own row too. An
-                      administrator who set the organization up was signed in by
-                      that act and may never have typed their password — which
-                      is exactly when they cannot sign in anywhere else.
-                      Deactivating yourself stays off the table.
-                    */}
-                    <div className="flex shrink-0 flex-col items-end gap-1.5">
-                      {person.id === user.id ? (
-                        <span className="text-faint text-[12px]">You</span>
-                      ) : null}
-                      <ResetPassword
-                        userId={person.id}
-                        name={person.id === user.id ? "yourself" : person.name}
-                      />
-                      {person.id === user.id ? null : (
-                        <form action={toggleUserActive}>
-                          <input type="hidden" name="userId" value={person.id} />
-                          <button
-                            type="submit"
-                            className="text-[12px] font-medium"
-                            style={{
-                              color: person.active ? "var(--fail)" : "var(--info)",
-                            }}
-                          >
-                            {person.active ? "Deactivate" : "Reactivate"}
-                          </button>
-                        </form>
-                      )}
-                    </div>
-                  </li>
+                    <p className="text-muted mt-0.5 text-[12px]">
+                      {person.email}
+                      {person.lastLoginAt
+                        ? ` · last signed in ${relativeTime(person.lastLoginAt)}`
+                        : " · never signed in"}
+                    </p>
+                    <p className="text-faint mt-1 text-[12px]">
+                      {describeScopes(person.scopes)}
+                    </p>
+                  </PersonRow>
                 ))}
               </ul>
             </Card>
@@ -146,6 +153,35 @@ export default async function UsersPage() {
       </div>
     </>
   );
+}
+
+/**
+ * What the editor opens with. A person holding one kind of thing (stores, say)
+ * opens on that list with them ticked; somebody holding nothing opens on what
+ * their role usually gets.
+ */
+function accessOf(person: {
+  id: string;
+  name: string;
+  role: Role;
+  scopes: { level: ScopeLevel; regionId: string | null; districtId: string | null; locationId: string | null }[];
+}): PersonAccess {
+  const levels = [...new Set(person.scopes.map((s) => s.level))];
+  const level: ScopeLevel = levels.includes("ORG")
+    ? "ORG"
+    : (levels[0] ?? DEFAULT_SCOPE[person.role]);
+  const picked = person.scopes
+    .filter((s) => s.level === level)
+    .map((s) => s.regionId ?? s.districtId ?? s.locationId)
+    .filter((id): id is string => Boolean(id));
+  return {
+    id: person.id,
+    name: person.name,
+    role: person.role,
+    level,
+    picked,
+    mixed: !levels.includes("ORG") && levels.length > 1,
+  };
 }
 
 type ScopeRow = {

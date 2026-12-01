@@ -16,7 +16,8 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { requireUser, hashPassword, verifyPassword, readClaims } from "@/lib/auth";
 import { logActivity } from "@/lib/activity";
-import { canManageTemplates, canManageUsers } from "@/lib/permissions";
+import { canManageTemplates, canManageUsers, roleChangeProblem } from "@/lib/permissions";
+import { ROLE_LABELS } from "@/lib/role-labels";
 import { parseChecklist } from "@/lib/checklist-import";
 import { parseStores, type Grouping } from "@/lib/store-import";
 import { isValidTimezone } from "@/lib/time";
@@ -1445,6 +1446,149 @@ export async function createUser(
 
   revalidatePath("/admin/users");
   return { ok: true, message: `${created.name} can now sign in.` };
+}
+
+const SCOPE_LEVELS = new Set<string>(Object.values(ScopeLevel));
+const ROLES = new Set<string>(Object.values(Role));
+
+/** "the whole organization", "#1001 Chicago Lakeview", "3 stores". */
+function describeAccess(level: ScopeLevel, names: string[]): string {
+  if (level === ScopeLevel.ORG) return "the whole organization";
+  if (names.length === 1) return names[0];
+  const noun = level === ScopeLevel.REGION ? "regions" : level === ScopeLevel.DISTRICT ? "districts" : "stores";
+  return `${names.length} ${noun}`;
+}
+
+/**
+ * Changes someone's role and the stores they see.
+ *
+ * Takes effect on their next page: the session is checked against the
+ * database on every request, so nobody has to sign out. Their scopes are
+ * replaced as a whole, in one transaction, so a failure part-way cannot leave
+ * them seeing half of what was meant. Every id is checked against this
+ * organization first — a form is only a suggestion.
+ */
+export async function updateUserAccess(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const user = await requireUser();
+  if (!canManageUsers(user)) return { error: "Administrator access is required." };
+
+  const userId = String(formData.get("userId") ?? "");
+  const roleValue = String(formData.get("role") ?? "");
+  if (!ROLES.has(roleValue)) return { error: "Choose a role." };
+  const role = roleValue as Role;
+
+  const target = await prisma.user.findFirst({
+    where: { id: userId, orgId: user.orgId },
+    select: {
+      id: true,
+      name: true,
+      role: true,
+      scopes: {
+        select: {
+          level: true,
+          regionId: true,
+          districtId: true,
+          locationId: true,
+          region: { select: { name: true } },
+          district: { select: { name: true } },
+          location: { select: { code: true, name: true } },
+        },
+      },
+    },
+  });
+  if (!target) return { error: "That person is not in your organization." };
+
+  const problem = roleChangeProblem(user, target, role);
+  if (problem) return { error: problem };
+
+  // An administrator sees everything by being one; record it as such.
+  const levelValue = role === Role.ADMIN ? ScopeLevel.ORG : String(formData.get("scopeLevel") ?? "");
+  if (!SCOPE_LEVELS.has(levelValue)) return { error: "Choose what this person sees." };
+  const level = levelValue as ScopeLevel;
+  const asked = level === ScopeLevel.ORG
+    ? []
+    : [...new Set(formData.getAll("scopeIds").map(String).filter(Boolean))];
+  if (level !== ScopeLevel.ORG && !asked.length) {
+    return { error: "Choose at least one region, district or store for this person." };
+  }
+
+  const found: { id: string; name: string }[] =
+    level === ScopeLevel.REGION
+      ? await prisma.region.findMany({ where: { orgId: user.orgId, id: { in: asked } }, select: { id: true, name: true } })
+      : level === ScopeLevel.DISTRICT
+        ? await prisma.district.findMany({ where: { orgId: user.orgId, id: { in: asked } }, select: { id: true, name: true } })
+        : level === ScopeLevel.LOCATION
+          ? (
+              await prisma.location.findMany({
+                where: { orgId: user.orgId, id: { in: asked } },
+                select: { id: true, code: true, name: true },
+                orderBy: { code: "asc" },
+              })
+            ).map((l) => ({ id: l.id, name: `#${l.code} ${l.name}` }))
+          : [];
+  if (found.length !== asked.length) {
+    return { error: "Some of those are no longer in your organization. Reload the page and try again." };
+  }
+
+  const nextScopes = level === ScopeLevel.ORG
+    ? [{ level, regionId: null, districtId: null, locationId: null }]
+    : found.map((row) => ({
+        level,
+        regionId: level === ScopeLevel.REGION ? row.id : null,
+        districtId: level === ScopeLevel.DISTRICT ? row.id : null,
+        locationId: level === ScopeLevel.LOCATION ? row.id : null,
+      }));
+
+  const key = (s: { level: ScopeLevel; regionId: string | null; districtId: string | null; locationId: string | null }) =>
+    `${s.level}:${s.regionId ?? s.districtId ?? s.locationId ?? ""}`;
+  const before = new Set(target.scopes.map(key));
+  const after = new Set(nextScopes.map(key));
+  const sameScopes = before.size === after.size && [...after].every((k) => before.has(k));
+  if (role === target.role && sameScopes) {
+    return { ok: true, message: `Nothing changed for ${target.name}.` };
+  }
+
+  await prisma.$transaction([
+    prisma.user.update({ where: { id: target.id }, data: { role } }),
+    prisma.userScope.deleteMany({ where: { userId: target.id } }),
+    prisma.userScope.createMany({ data: nextScopes.map((scope) => ({ userId: target.id, ...scope })) }),
+  ]);
+
+  // What they saw before, for the log — mixed levels are named by count.
+  const beforeLevel = target.scopes.some((s) => s.level === ScopeLevel.ORG)
+    ? ScopeLevel.ORG
+    : (target.scopes[0]?.level ?? ScopeLevel.LOCATION);
+  const beforeNames = target.scopes.map(
+    (s) => s.region?.name ?? s.district?.name ?? (s.location ? `#${s.location.code} ${s.location.name}` : "—"),
+  );
+  const wasAccess = target.scopes.length ? describeAccess(beforeLevel, beforeNames) : "no stores";
+  const nowAccess = describeAccess(level, found.map((f) => f.name));
+
+  const changes: string[] = [];
+  if (role !== target.role) changes.push(`role ${ROLE_LABELS[target.role]} → ${ROLE_LABELS[role]}`);
+  if (!sameScopes) changes.push(`sees ${wasAccess} → ${nowAccess}`);
+
+  await logActivity({
+    orgId: user.orgId,
+    userId: user.id,
+    action: role !== target.role ? "user.role_changed" : "user.access_changed",
+    entityType: "User",
+    entityId: target.id,
+    summary: `${user.name} changed ${target.id === user.id ? "their own access" : `${target.name}'s access`}: ${changes.join("; ")}`,
+    metadata: {
+      from: { role: target.role, scopes: [...before] },
+      to: { role, scopes: [...after] },
+    },
+  });
+
+  revalidatePath("/admin/users");
+  return {
+    ok: true,
+    message: `${target.name} is now ${ROLE_LABELS[role]}, seeing ${nowAccess}. It applies on their next page.`,
+  };
 }
 
 /**
