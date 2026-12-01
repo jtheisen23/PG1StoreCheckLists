@@ -74,6 +74,12 @@ test("ranges, and the like-for-like range each is compared with", () => {
   assert.deepEqual(rangeFor("ptd", today).previous, { from: "2026-10-12", to: "2026-10-22" });
   assert.deepEqual(rangeFor("lp", today).range, { from: "2026-10-12", to: "2026-11-08" });
   assert.equal(daysBetween(rangeFor("wtd", today).range).length, 4);
+  // The morning report's range: yesterday, against the same weekday a week before.
+  assert.deepEqual(rangeFor("yesterday", today), {
+    range: { from: "2026-11-18", to: "2026-11-18" },
+    previous: { from: "2026-11-11", to: "2026-11-11" },
+    versus: "vs the same day last week",
+  });
 });
 
 // --- what a store owed, and did -------------------------------------------------

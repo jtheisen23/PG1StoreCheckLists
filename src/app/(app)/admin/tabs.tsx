@@ -10,6 +10,7 @@ const TABS = [
   { href: "/admin/close-rating", label: "Close rating" },
   { href: "/admin/sub-specs", label: "Sub specs" },
   { href: "/admin/users", label: "People" },
+  { href: "/admin/email", label: "Email" },
   { href: "/admin/branding", label: "Branding" },
 ];
 

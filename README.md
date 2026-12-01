@@ -75,6 +75,11 @@ region, district and store.
   named stores) that decides exactly which stores someone can see and act on.
   **Add person** sits on the dashboard as well as the People screen, so an
   admin can onboard someone without leaving what they were looking at.
+- **Email**: connect the company's Google account in the app, then add rules —
+  a daily execution report each morning, and alerts when a checklist or a
+  critical item fails, an action is assigned, or a close is rated Needs
+  better. Recipients by role follow the roster, so each leader hears about
+  their own stores. See `EMAIL.md`
 - A filterable activity log (by event type, store, person and date range) with
   CSV export
 - A guided first run: an empty database offers a one-time page to create the

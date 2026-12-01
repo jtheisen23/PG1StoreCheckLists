@@ -13,6 +13,7 @@ import {
   getAccessibleLocationIds,
 } from "@/lib/permissions";
 import { storePhoto } from "@/lib/storage";
+import { notifyActionAssigned } from "./notifications";
 
 export interface ActionFormState {
   error?: string;
@@ -113,6 +114,16 @@ export async function updateAction(
       resolvedAt: resolving ? new Date() : undefined,
     },
   });
+
+  // Only a change of hands is news; re-saving the same assignee is not.
+  if (wantsReassign && input.assigneeId) {
+    notifyActionAssigned({
+      orgId: user.orgId,
+      actionId: action.id,
+      assignedById: user.id,
+      assignedBy: user.name,
+    });
+  }
 
   for (const photo of photos.slice(0, 5)) {
     try {
@@ -224,6 +235,15 @@ export async function createAction(
     locationId: parsed.data.locationId,
     summary: `${user.name} raised "${parsed.data.title}"`,
   });
+
+  if (parsed.data.assigneeId) {
+    notifyActionAssigned({
+      orgId: user.orgId,
+      actionId: created.id,
+      assignedById: user.id,
+      assignedBy: user.name,
+    });
+  }
 
   revalidatePath("/actions");
   return { ok: true };

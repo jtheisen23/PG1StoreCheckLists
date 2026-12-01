@@ -60,13 +60,20 @@ export const RANGE_LABELS: Record<RangeKey, string> = {
   lp: "Last period",
 };
 
+/**
+ * The dashboard's ranges plus "yesterday", which only the morning report asks
+ * for: a finished day, compared with the same weekday a week earlier — a
+ * Monday measured against a Sunday says more about the calendar than the stores.
+ */
+export type ReportRangeKey = RangeKey | "yesterday";
+
 export interface DateRange {
   from: string;
   to: string;
 }
 
 /** The days a range covers, and the like-for-like range it is compared with. */
-export function rangeFor(key: RangeKey, today: string): { range: DateRange; previous: DateRange; versus: string } {
+export function rangeFor(key: ReportRangeKey, today: string): { range: DateRange; previous: DateRange; versus: string } {
   const days = (r: DateRange) => toDays(r.to) - toDays(r.from);
   switch (key) {
     case "today":
@@ -75,6 +82,14 @@ export function rangeFor(key: RangeKey, today: string): { range: DateRange; prev
         previous: { from: shiftDateKey(today, -1), to: shiftDateKey(today, -1) },
         versus: "vs yesterday",
       };
+    case "yesterday": {
+      const day = shiftDateKey(today, -1);
+      return {
+        range: { from: day, to: day },
+        previous: { from: shiftDateKey(day, -7), to: shiftDateKey(day, -7) },
+        versus: "vs the same day last week",
+      };
+    }
     case "wtd": {
       const monday = shiftDateKey(today, -((new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7));
       const range = { from: monday, to: today };

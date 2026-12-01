@@ -238,6 +238,17 @@ if ((gmailUser && gmailPassword) || smtpHost) {
   }
 }
 
+// The morning report is sent by Vercel Cron (vercel.json), which proves itself
+// with CRON_SECRET. Without it the endpoint refuses to run, so a deployment on
+// Vercel without one has rules that look on and a report that never arrives.
+if (process.env.VERCEL && !process.env.CRON_SECRET?.trim()) {
+  warnings.push(
+    "CRON_SECRET is not set, so the daily email report cannot run. Add one in " +
+      "Vercel → Settings → Environment Variables (any long random string, e.g. " +
+      "openssl rand -base64 32) — see EMAIL.md.",
+  );
+}
+
 // --- report ---------------------------------------------------------------
 
 for (const warning of warnings) console.warn(`[env] warning: ${warning}`);

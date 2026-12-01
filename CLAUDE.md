@@ -157,7 +157,19 @@ npm run typecheck && npm test && npm run build
   `src/lib/email-content.ts`, which is pure and tested. Nothing in the sending
   path may throw: mail goes out through `after()` once the submission is
   already saved, because a mail server having a bad day must never cost
-  somebody the audit they just completed. See `EMAIL.md`.
+  somebody the audit they just completed. The account is connected in
+  Admin → Email (App Password sealed by `src/lib/secret-box.ts`); deployment
+  settings win when present. What sends mail to whom is an `EmailRule`: the
+  trigger catalog and the recipient logic are `src/lib/email-rules.ts` (pure,
+  `tests/email-rules.test.ts`), dispatch is `server/notifications.ts`. A role
+  on a rule means the people in it who *cover the store involved*, by the same
+  scopes as access — never everyone holding the role — and a walk that matches
+  several rules is one email. The daily report is the dashboard's own numbers
+  (`getExecutionData(…, "yesterday")`), one per person per day, keyed in
+  `EmailDelivery.dedupeKey`, sent by Vercel Cron to `/api/cron/email-reports`,
+  which refuses to run in production without `CRON_SECRET`. Every attempt is
+  written to `EmailDelivery` so a failure is visible on the page, not just in
+  the logs. See `EMAIL.md`.
 - **Roster import.** Admin → People → Import roster takes the roster
   workbook (read by `src/lib/xlsx.ts`, no dependency) or a paste.
   `src/lib/roster-import.ts` turns one row per store into stores (address

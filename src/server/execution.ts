@@ -10,7 +10,7 @@ import {
   rangeFor,
   type DateRange,
   type Period,
-  type RangeKey,
+  type ReportRangeKey,
 } from "@/lib/periods";
 import {
   averageRate,
@@ -49,7 +49,7 @@ export interface ExecutionStore {
 
 export interface ExecutionData {
   period: Period;
-  rangeKey: RangeKey;
+  rangeKey: ReportRangeKey;
   range: DateRange;
   versus: string;
   rate: number | null;
@@ -73,7 +73,7 @@ const dateOf = (key: string) => new Date(`${key}T00:00:00.000Z`);
 export async function getExecutionData(
   orgId: string,
   locationIds: string[],
-  rangeKey: RangeKey,
+  rangeKey: ReportRangeKey,
   now: Date = new Date(),
 ): Promise<ExecutionData> {
   const org = await prisma.organization.findUnique({ where: { id: orgId }, select: { timezone: true } });

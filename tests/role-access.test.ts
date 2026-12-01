@@ -4,6 +4,7 @@ import { Role } from "@prisma/client";
 
 import {
   canAssignActions,
+  canManageEmail,
   canManageLocations,
   canManageTemplates,
   canManageUsers,
@@ -47,6 +48,13 @@ test("only an administrator can change or delete a checklist", () => {
       false,
       `${role} must not be able to manage checklists`,
     );
+  }
+});
+
+test("only an administrator can connect email or decide who is emailed", () => {
+  assert.equal(canManageEmail(as(Role.ADMIN)), true);
+  for (const role of NOT_ADMIN) {
+    assert.equal(canManageEmail(as(role)), false, `${role} must not manage email`);
   }
 });
 

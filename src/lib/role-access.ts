@@ -60,6 +60,15 @@ export function canManageLocations(user: RoleHolder) {
   return user.role === Role.ADMIN;
 }
 
+/**
+ * Connecting the company's mail account and deciding who is emailed what.
+ * Administrators only: the account sends as the company, and a rule can put
+ * every store's results in somebody's inbox.
+ */
+export function canManageEmail(user: RoleHolder) {
+  return user.role === Role.ADMIN;
+}
+
 /** The scored rollup: leadership, plus whoever answers for a single store. */
 export function canSeeDashboard(user: RoleHolder) {
   return isLeader(user) || STORE_LEADERSHIP.includes(user.role);
