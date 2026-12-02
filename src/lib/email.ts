@@ -25,11 +25,27 @@ export type EmailDriver = "smtp" | "console" | "off";
 /** Where the sending account is configured. */
 export type EmailSource = "deployment" | "app";
 
+/** A file carried inside the email — a photo the HTML shows as `cid:…`. */
+export interface InlineAttachment {
+  filename: string;
+  content: Buffer;
+  contentType: string;
+  cid: string;
+}
+
 export interface OutgoingEmail {
   to: string[];
   subject: string;
   text: string;
   html: string;
+  /**
+   * The name shown as the sender — "Thomas Yego via PG1 Checklists". The
+   * address stays the connected account's: Gmail only sends as itself.
+   */
+  fromName?: string;
+  /** Where a reply goes: the person who did the walk. */
+  replyTo?: string;
+  attachments?: InlineAttachment[];
 }
 
 export interface SendResult {
@@ -115,6 +131,11 @@ function boxKey(): string | null {
 export function sealAppPassword(password: string): string | null {
   const key = boxKey();
   return key ? seal(normalizeAppPassword(password), key, SECRET_PURPOSE) : null;
+}
+
+/** The bare address out of `"Name" <a@b.com>`, or the value itself. */
+export function addressOf(from: string): string {
+  return from.match(/<([^>]+)>/)?.[1]?.trim() ?? from.trim();
 }
 
 /** `"PG1 Checklists" <audits@pg1.com>`, with nothing in the name that could break the header. */
@@ -244,8 +265,13 @@ export async function openMailer(orgId: string): Promise<Mailer> {
       }
 
       if (driver === "console") {
+        const extras = [
+          message.fromName ? `from-name=${message.fromName}` : null,
+          message.replyTo ? `reply-to=${message.replyTo}` : null,
+          message.attachments?.length ? `inline-photos=${message.attachments.length}` : null,
+        ].filter(Boolean);
         console.info(
-          `[email:console] to=${to.join(", ")}\n  subject: ${message.subject}\n${message.text
+          `[email:console] to=${to.join(", ")}${extras.length ? ` ${extras.join(" ")}` : ""}\n  subject: ${message.subject}\n${message.text
             .split("\n")
             .map((line) => `  ${line}`)
             .join("\n")}`,
@@ -258,11 +284,18 @@ export async function openMailer(orgId: string): Promise<Mailer> {
       try {
         transport ??= await transportFor(smtp);
         await transport.sendMail({
-          from: smtp.from,
+          from: message.fromName ? formatFrom(addressOf(smtp.from), message.fromName) : smtp.from,
+          replyTo: message.replyTo,
           to: to.join(", "),
           subject: message.subject,
           text: message.text,
           html: message.html,
+          attachments: message.attachments?.map((file) => ({
+            filename: file.filename,
+            content: file.content,
+            contentType: file.contentType,
+            cid: file.cid,
+          })),
         });
         return { driver, sent: true };
       } catch (error) {

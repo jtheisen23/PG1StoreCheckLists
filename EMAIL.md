@@ -109,6 +109,31 @@ Rules can be paused, edited and removed. The **Recently sent** list on the page
 shows the last 25 emails, who they went to, and Google's reason for any that
 did not go.
 
+## What a walk's email looks like
+
+A completed walk is emailed as a **snapshot of the whole walk**, laid out like
+the reports the previous platform sent:
+
+- The organization's logo at the top, then the checklist's name, who did the
+  walk, and when they submitted it on the store's own clock — "Submitted
+  December 1, 2026 6:10 PM (EST)".
+- **Needs attention**, when anything failed: each failed item with its reading
+  and the note written at the time. A 229-question facilities audit with three
+  fails should not hide them.
+- **Submission Details**: the store and final score with its verdict, then every
+  section in the order it was walked, every question with its answer beside it,
+  and the photos two to a row. Passes read quietly in grey; a failure is red
+  with ✕ and its note. A question ending in "?" reads Yes/No, a statement
+  Pass/Fail — whatever the person tapped.
+- It is sent as **"Thomas Yego via PG1 Checklists"** from the connected account,
+  and a reply goes to the person who did the walk.
+
+Photos stored on Vercel Blob have public links, so the email shows them from
+there and stays small. Photos stored in the database are behind sign-in, so they
+travel inside the email instead, up to 40 photos or 12 MB; past that the email
+says how many more are in the app. The logo needs a public address for the app
+(`APP_URL`, or Vercel's own) to appear.
+
 ## The daily report
 
 It goes out once each morning at 11:00 UTC — 6 AM Eastern, 5 AM Central in

@@ -172,7 +172,14 @@ npm run typecheck && npm test && npm run build
   `EmailDelivery.dedupeKey`, sent by Vercel Cron to `/api/cron/email-reports`,
   which refuses to run in production without `CRON_SECRET`. Every attempt is
   written to `EmailDelivery` so a failure is visible on the page, not just in
-  the logs. See `EMAIL.md`.
+  the logs. A completed walk is emailed as a snapshot of the whole walk, the
+  layout teams knew from the old platform: `server/submission-snapshot.ts`
+  reads it back, `snapshotSections` in `email-content.ts` words it (Yes/No vs
+  Pass/Fail comes from `passFailWords` in `scoring.ts`, shared with the
+  runner). Public Blob photos are linked; photos behind sign-in ride inside the
+  email as `cid:` attachments, capped. Keep a big audit's HTML under Gmail's
+  102 KB clipping limit — `tests/email-content.test.ts` checks a 230-question
+  walk. See `EMAIL.md`.
 - **Roster import.** Admin → People → Import roster takes the roster
   workbook (read by `src/lib/xlsx.ts`, no dependency) or a paste.
   `src/lib/roster-import.ts` turns one row per store into stores (address
