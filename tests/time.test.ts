@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {
   businessDate,
   clockLabel,
+  formatStoreMoment,
   windowLabel,
   businessDateKey,
   localDayOfWeek,
@@ -65,4 +66,12 @@ test("schedule times read the way a store reads a clock", () => {
   assert.equal(windowLabel("09:30", "10:00"), "9:30–10:00 AM");
   assert.equal(windowLabel("17:00", "23:00"), "5:00–11:00 PM");
   assert.equal(windowLabel("11:00", "13:00"), "11:00 AM–1:00 PM");
+});
+
+test("a store moment is told on the store's clock, with its zone named", () => {
+  const at = new Date("2026-12-01T23:10:00Z");
+  assert.equal(formatStoreMoment(at, "America/New_York"), "December 1, 2026 6:10 PM (EST)");
+  assert.equal(formatStoreMoment(at, "America/Chicago"), "December 1, 2026 5:10 PM (CST)");
+  // Past midnight in UTC, still the evening before in Los Angeles.
+  assert.equal(formatStoreMoment(new Date("2026-07-02T02:30:00Z"), "America/Los_Angeles"), "July 1, 2026 7:30 PM (PDT)");
 });

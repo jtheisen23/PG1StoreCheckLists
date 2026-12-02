@@ -8,7 +8,6 @@ import { requireUser, type SessionUser } from "@/lib/auth";
 import { canManageEmail } from "@/lib/permissions";
 import { logActivity } from "@/lib/activity";
 import {
-  appUrl,
   formatFrom,
   gmailSmtp,
   mailStatus,
@@ -18,8 +17,7 @@ import {
 import { buildTestEmail, parseRecipients } from "@/lib/email-content";
 import { appPasswordProblem, senderAddressProblem } from "@/lib/email-setup";
 import { TRIGGERS, isTrigger } from "@/lib/email-rules";
-import { getBranding } from "./branding";
-import { deliver } from "./notifications";
+import { deliver, emailBrand } from "./notifications";
 import { sendSampleReport } from "./email-reports";
 
 export interface EmailFormState {
@@ -38,12 +36,13 @@ async function admin(): Promise<SessionUser | null> {
 const DENIED: EmailFormState = { error: "Administrator access is required." };
 
 async function sendTest(user: SessionUser, to: string): Promise<{ sent: boolean; reason?: string }> {
-  const [{ orgName }, status] = await Promise.all([getBranding(), mailStatus(user.orgId)]);
+  const [{ orgName, logoUrl, origin }, status] = await Promise.all([emailBrand(), mailStatus(user.orgId)]);
   const message = buildTestEmail({
     orgName,
+    logoUrl,
     sentBy: user.name,
     from: status.address ? formatFrom(status.address, status.fromName) : "this app",
-    url: appUrl(),
+    url: origin,
   });
   return deliver({ orgId: user.orgId, ruleId: null, kind: "TEST", message: { to: [to], ...message } });
 }

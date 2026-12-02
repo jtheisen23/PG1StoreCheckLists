@@ -22,6 +22,7 @@ import {
 } from "@/lib/email-rules";
 import { ACTION_PRIORITY_LABELS } from "@/lib/labels";
 import { getBranding } from "./branding";
+import { loadWalkSnapshot } from "./submission-snapshot";
 
 /*
  * Event alerts: a walk is completed, an action is assigned, a close is rated
@@ -136,6 +137,24 @@ async function enabledRules(orgId: string, triggers: EmailTrigger[]) {
   });
 }
 
+/**
+ * The organization's name and its logo as an absolute URL, for the top of
+ * every email. The logo route is public — it is on the sign-in page — so a
+ * mail client can fetch it; without a public address there is no logo.
+ */
+export async function emailBrand(): Promise<{ orgName: string; logoUrl: string | null; origin: string | null }> {
+  const { orgName, logoUrl } = await getBranding();
+  const origin = appUrl();
+  const absolute = !logoUrl
+    ? null
+    : /^https?:\/\//i.test(logoUrl)
+      ? logoUrl
+      : origin
+        ? `${origin}${logoUrl.startsWith("/") ? "" : "/"}${logoUrl}`
+        : null;
+  return { orgName, logoUrl: absolute, origin };
+}
+
 /** Mail that cannot go anywhere is not worth assembling. */
 async function canSend(orgId: string): Promise<boolean> {
   return (await mailStatus(orgId)).driver !== "off";
@@ -208,14 +227,24 @@ export function notifySubmission(notice: SubmissionNotice): void {
     const to = mergeRecipients(listed, fromRules);
     if (!to.length) return;
 
-    const { orgName } = await getBranding();
-    const origin = appUrl();
+    const [{ orgName, logoUrl, origin }, status] = await Promise.all([emailBrand(), mailStatus(notice.orgId)]);
+    // The whole walk, as the old reports sent it. If it cannot be read back,
+    // the email still goes, listing what failed.
+    let snapshot: Awaited<ReturnType<typeof loadWalkSnapshot>> = null;
+    try {
+      snapshot = await loadWalkSnapshot(notice.orgId, notice.submissionId);
+    } catch (error) {
+      console.error("[notify] could not read the walk back for its email:", error);
+    }
+
     const message = buildSubmissionEmail({
       orgName,
+      logoUrl,
       checklistName: notice.checklistName,
       storeCode: notice.storeCode,
       storeName: notice.storeName,
       localDate: readableDate(notice.businessDate),
+      submittedAt: snapshot?.submittedAt ?? null,
       submittedBy: notice.submittedBy,
       score: notice.score,
       passed: notice.passed,
@@ -223,6 +252,9 @@ export function notifySubmission(notice: SubmissionNotice): void {
       itemsFailed: notice.itemsFailed,
       itemsTotal: notice.itemsTotal,
       failures: notice.failures,
+      sections: snapshot?.sections,
+      notes: snapshot?.notes ?? null,
+      photosLeftOut: snapshot?.photosLeftOut ?? 0,
       url: origin ? `${origin}/submissions/${notice.submissionId}` : null,
     });
 
@@ -233,7 +265,15 @@ export function notifySubmission(notice: SubmissionNotice): void {
       orgId: notice.orgId,
       ruleId: lead?.id ?? null,
       kind: lead?.trigger ?? "CHECKLIST_RECIPIENTS",
-      message: { to, ...message },
+      message: {
+        to,
+        ...message,
+        // "Thomas Yego via PG1 Checklists", and a reply reaches Thomas — as
+        // the old platform's emails did.
+        fromName: `${notice.submittedBy} via ${status.fromName?.trim() || `${orgName} Checklists`}`,
+        replyTo: snapshot?.submitter.active ? snapshot.submitter.email : undefined,
+        attachments: snapshot?.attachments,
+      },
     });
   }, "submission email");
 }
@@ -288,10 +328,10 @@ export function notifyActionAssigned(input: { orgId: string; actionId: string; a
     );
     if (!to.length) return;
 
-    const { orgName } = await getBranding();
-    const origin = appUrl();
+    const { orgName, logoUrl, origin } = await emailBrand();
     const message = buildActionAssignedEmail({
       orgName,
+      logoUrl,
       title: action.title,
       description: action.description,
       storeCode: action.location.code,
@@ -330,10 +370,10 @@ export function notifyCloseNeedsBetter(input: {
     const to = mergeRecipients(...rules.map((rule) => recipientsFor(rule, people, place)));
     if (!to.length) return;
 
-    const { orgName } = await getBranding();
-    const origin = appUrl();
+    const { orgName, logoUrl, origin } = await emailBrand();
     const message = buildCloseNeedsBetterEmail({
       orgName,
+      logoUrl,
       storeCode: input.storeCode,
       storeName: input.storeName,
       closeDate: readableDate(input.closeDate),
