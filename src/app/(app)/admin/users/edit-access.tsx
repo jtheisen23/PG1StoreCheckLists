@@ -5,6 +5,7 @@ import { useFormStatus } from "react-dom";
 import type { Role, ScopeLevel } from "@prisma/client";
 
 import { Button } from "@/components/buttons";
+import { LockGlyph } from "@/components/ui";
 import { usePreservedForm } from "@/components/preserve-form";
 import { AccessFields, type DirectoryOptions } from "@/components/access-fields";
 import { updateUserAccess, type FormState } from "@/server/admin-service";
@@ -32,12 +33,14 @@ function Save() {
 function EditAccessForm({
   person,
   directory,
+  roles,
   isSelf,
   onSaved,
   onCancel,
 }: {
   person: PersonAccess;
   directory: DirectoryOptions;
+  roles: Role[];
   isSelf: boolean;
   onSaved: (message: string) => void;
   onCancel: () => void;
@@ -56,6 +59,7 @@ function EditAccessForm({
       <input type="hidden" name="userId" value={person.id} />
       <AccessFields
         directory={directory}
+        roles={roles}
         initialRole={person.role}
         initialLevel={person.level}
         initialPicked={person.picked}
@@ -98,18 +102,25 @@ function EditAccessForm({
 /**
  * One person on the People list. The details and the existing actions are
  * drawn by the server; this adds "Edit role & access", which opens beneath the
- * row at full width so the store list is usable on a phone.
+ * row at full width so the store list is usable on a phone. A row the viewer
+ * may not change — an Administrator, seen by a Config Admin — says so instead.
  */
 export function PersonRow({
   person,
   directory,
+  roles,
   isSelf,
+  locked,
   actions,
   children,
 }: {
   person: PersonAccess;
   directory: DirectoryOptions;
+  /** What the viewer may hand out: `grantableRoles` on the server. */
+  roles: Role[];
   isSelf: boolean;
+  /** Why the viewer may not change this account, when they may not. */
+  locked?: string | null;
   actions: ReactNode;
   children: ReactNode;
 }) {
@@ -135,22 +146,30 @@ export function PersonRow({
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1.5">
           {actions}
-          <button
-            type="button"
-            onClick={() => setOpen((value) => !value)}
-            aria-expanded={open}
-            className="text-[12px] font-medium"
-            style={{ color: "var(--info)" }}
-          >
-            {open ? "Close" : "Edit role & access"}
-          </button>
+          {locked ? (
+            <span className="text-faint flex max-w-[12rem] items-start gap-1 text-right text-[12px]" title={locked}>
+              <LockGlyph className="mt-px" />
+              {locked}
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setOpen((value) => !value)}
+              aria-expanded={open}
+              className="text-[12px] font-medium"
+              style={{ color: "var(--info)" }}
+            >
+              {open ? "Close" : "Edit role & access"}
+            </button>
+          )}
         </div>
       </div>
-      {open ? (
+      {open && !locked ? (
         <div className="mt-3 rounded-lg border px-4 py-4" style={{ background: "var(--surface)" }}>
           <EditAccessForm
             person={person}
             directory={directory}
+            roles={roles}
             isSelf={isSelf}
             onSaved={(message) => {
               setOpen(false);

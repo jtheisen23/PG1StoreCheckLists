@@ -158,6 +158,18 @@ async function main() {
     },
   });
 
+  // Everything in Admin except Email.
+  await prisma.user.create({
+    data: {
+      orgId: org.id,
+      name: "Riley Shaw",
+      email: "config@pg1.test",
+      role: Role.CONFIG_ADMIN,
+      passwordHash,
+      scopes: { create: [{ level: ScopeLevel.ORG }] },
+    },
+  });
+
   const regionalUsers = await Promise.all(
     regionIds.map((region, index) =>
       prisma.user.create({
@@ -633,6 +645,7 @@ async function main() {
   console.log(`\nSeeded ${submissionCount} submissions and ${actionCount} corrective actions.`);
   console.log("\nSign in with:");
   console.log(`  Administrator     admin@pg1.test              / ${DEMO_PASSWORD}`);
+  console.log(`  Config Admin      config@pg1.test             / ${DEMO_PASSWORD}`);
   console.log(`  Regional Director rd.midwest@pg1.test         / ${DEMO_PASSWORD}`);
   console.log(`  District Manager  dm.chicagometro@pg1.test    / ${DEMO_PASSWORD}`);
   console.log(`  General Manager   gm.1@pg1.test               / ${DEMO_PASSWORD}`);

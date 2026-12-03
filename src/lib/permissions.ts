@@ -1,8 +1,8 @@
 import "server-only";
 
-import { Role } from "@prisma/client";
 import { prisma } from "./db";
 import type { SessionUser } from "./auth";
+import { isAdministrator } from "./role-access";
 
 // The role rules live in `role-access.ts` so they can be unit tested without a
 // server context. Re-exported here so every existing import keeps working and
@@ -14,7 +14,11 @@ export {
   canManageUsers,
   canManageLocations,
   canManageEmail,
+  canGrantRole,
+  grantableRoles,
+  personChangeProblem,
   roleChangeProblem,
+  isAdministrator,
   canAssignActions,
   canVerifyActions,
   canSeeDashboard,
@@ -23,7 +27,8 @@ export {
 
 /**
  * Every location the user may read or act on, derived from their scopes.
- * ADMINs and anyone holding an ORG scope get the whole organization.
+ * Administrators (either kind) and anyone holding an ORG scope get the whole
+ * organization.
  */
 export async function getAccessibleLocationIds(
   user: SessionUser,
@@ -39,7 +44,7 @@ export async function getAccessibleLocationIds(
   });
 
   const orgWide =
-    user.role === Role.ADMIN || scopes.some((s) => s.level === "ORG");
+    isAdministrator(user) || scopes.some((s) => s.level === "ORG");
 
   if (orgWide) {
     const all = await prisma.location.findMany({

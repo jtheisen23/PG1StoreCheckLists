@@ -7,6 +7,7 @@ import type { Role } from "@prisma/client";
  */
 export const ROLE_LABELS: Record<Role, string> = {
   ADMIN: "Administrator",
+  CONFIG_ADMIN: "Config Admin",
   PRESIDENT: "President",
   VICE_PRESIDENT: "Vice President",
   DIRECTOR_OF_OPS: "Director of Operations",

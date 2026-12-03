@@ -3,7 +3,7 @@
 import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
 
-import { Card, CardHeader } from "@/components/ui";
+import { Badge, Card, CardHeader, LockGlyph } from "@/components/ui";
 import { Button } from "@/components/buttons";
 import { usePreservedForm } from "@/components/preserve-form";
 import { setChecklistRecipients, type FormState } from "@/server/admin-service";
@@ -93,6 +93,29 @@ export function NotifyForm({
           <Save />
         </div>
       </form>
+    </Card>
+  );
+}
+
+/**
+ * The same list, read-only, for a Config Admin: who a checklist emails is an
+ * email decision, and Email is locked to them.
+ */
+export function NotifyLocked({ recipients }: { recipients: string[] }) {
+  return (
+    <Card as="section">
+      <CardHeader
+        title="Email this audit when it is completed"
+        action={
+          <Badge>
+            <LockGlyph /> Locked
+          </Badge>
+        }
+      />
+      <div className="flex flex-col gap-1.5 px-5 py-4 text-[13px]">
+        <p>{recipients.length ? recipients.join(", ") : "Nobody is emailed."}</p>
+        <p className="text-faint text-[12px]">Only an Administrator can change who this checklist emails.</p>
+      </div>
     </Card>
   );
 }

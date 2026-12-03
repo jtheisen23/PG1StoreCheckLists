@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Role, ScopeLevel } from "@prisma/client";
 
 import { ROLE_LABELS } from "@/lib/role-labels";
+import { isAdministrator } from "@/lib/role-access";
 
 /*
  * Role, and which stores someone sees: the part of a person that decides what
@@ -23,6 +24,7 @@ export interface DirectoryOptions {
 /** Roles map to the scope level that usually fits them. */
 export const DEFAULT_SCOPE: Record<Role, ScopeLevel> = {
   ADMIN: "ORG",
+  CONFIG_ADMIN: "ORG",
   // A president covers the company. Vice presidents and directors of
   // operations are each given a named set of stores rather than a region,
   // because their patches do not follow the region boundaries.
@@ -39,6 +41,7 @@ export const DEFAULT_SCOPE: Record<Role, ScopeLevel> = {
 
 export function AccessFields({
   directory,
+  roles,
   initialRole,
   initialLevel,
   initialPicked = [],
@@ -47,6 +50,11 @@ export function AccessFields({
   state,
 }: {
   directory: DirectoryOptions;
+  /**
+   * The roles the person filling the form may hand out, decided on the server
+   * (`grantableRoles`): a Config Admin is not offered Administrator.
+   */
+  roles: Role[];
   initialRole: Role;
   initialLevel: ScopeLevel;
   initialPicked?: string[];
@@ -105,7 +113,9 @@ export function AccessFields({
     box.indeterminate = picked.length > 0 && !allPicked;
   }, [state, picked, allPicked]);
 
-  const isAdmin = role === "ADMIN";
+  // Either kind of administrator sees every store by holding the role.
+  const isAdmin = isAdministrator({ role });
+  const roleName = role === "ADMIN" ? "An administrator" : "A config admin";
 
   return (
     <>
@@ -122,7 +132,7 @@ export function AccessFields({
           }}
           className={`${accessField} disabled:opacity-60`}
         >
-          {(Object.keys(ROLE_LABELS) as Role[]).map((value) => (
+          {(roles.includes(role) ? roles : [role, ...roles]).map((value) => (
             <option key={value} value={value}>
               {ROLE_LABELS[value]}
             </option>
@@ -136,10 +146,11 @@ export function AccessFields({
               its last administrator by accident.
             </span>
           </>
-        ) : isAdmin && initialRole !== "ADMIN" ? (
+        ) : isAdmin && initialRole !== role ? (
           <span className="text-[12px]" style={{ color: "var(--warn)" }}>
-            ◆ An administrator can change checklists, schedules, stores, people and email for the
-            whole company.
+            {role === "ADMIN"
+              ? "◆ An administrator can change checklists, schedules, stores, people and email for the whole company."
+              : "◆ A config admin can change checklists, schedules, stores and people for the whole company — everything in Admin except Email."}
           </span>
         ) : null}
       </label>
@@ -147,7 +158,7 @@ export function AccessFields({
       {isAdmin ? (
         <>
           <input type="hidden" name="scopeLevel" value="ORG" />
-          <p className="text-muted text-[12px]">An administrator sees every store.</p>
+          <p className="text-muted text-[12px]">{roleName} sees every store.</p>
         </>
       ) : (
         <>

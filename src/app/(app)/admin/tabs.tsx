@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { LockGlyph } from "@/components/ui";
+
 const TABS = [
   { href: "/admin/locations", label: "Stores" },
   { href: "/admin/templates", label: "Checklists" },
@@ -14,7 +16,12 @@ const TABS = [
   { href: "/admin/branding", label: "Branding" },
 ];
 
-export function AdminTabs() {
+/**
+ * A Config Admin still sees the Email tab, with a padlock: it leads to a page
+ * that says the section is locked and who can change it, rather than a gap in
+ * the row they might take for a missing feature.
+ */
+export function AdminTabs({ emailLocked }: { emailLocked: boolean }) {
   const pathname = usePathname();
   return (
     // The tabs are wider than a phone: the row scrolls rather than pushing the
@@ -22,17 +29,20 @@ export function AdminTabs() {
     <div className="-mx-4 mb-5 flex gap-1.5 overflow-x-auto border-b px-4 pb-3 md:mx-0 md:px-0">
       {TABS.map((tab) => {
         const active = pathname.startsWith(tab.href);
+        const locked = emailLocked && tab.href === "/admin/email";
         return (
           <Link
             key={tab.href}
             href={tab.href}
-            className="shrink-0 rounded-lg px-3 py-1.5 text-[13px] font-medium whitespace-nowrap"
+            aria-label={locked ? `${tab.label} (locked)` : undefined}
+            className="flex shrink-0 items-center gap-1 rounded-lg px-3 py-1.5 text-[13px] font-medium whitespace-nowrap"
             style={
               active
                 ? { background: "var(--info-bg)", color: "var(--info)" }
                 : { color: "var(--text-muted)" }
             }
           >
+            {locked ? <LockGlyph /> : null}
             {tab.label}
           </Link>
         );

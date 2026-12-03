@@ -175,3 +175,25 @@ export function Meter({
     </div>
   );
 }
+
+/**
+ * A padlock, for something this person may not use. It goes beside a word
+ * that says so ("Locked", or the reason) — never in place of one.
+ */
+export function LockGlyph({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className={cn("h-3.5 w-3.5 shrink-0", className)}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="5" y="11" width="14" height="10" rx="2" />
+      <path d="M8 11V8a4 4 0 118 0v3" />
+    </svg>
+  );
+}

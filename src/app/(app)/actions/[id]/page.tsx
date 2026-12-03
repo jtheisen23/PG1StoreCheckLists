@@ -63,7 +63,7 @@ export default async function ActionDetailPage({
       orgId: user.orgId,
       active: true,
       OR: [
-        { role: { in: ["ADMIN", "REGIONAL", "DISTRICT"] } },
+        { role: { in: ["ADMIN", "CONFIG_ADMIN", "REGIONAL", "DISTRICT"] } },
         { scopes: { some: { locationId: action.location.id } } },
       ],
     },

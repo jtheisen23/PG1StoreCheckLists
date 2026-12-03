@@ -1,12 +1,12 @@
 "use server";
 
 import { randomInt } from "crypto";
-import { Role, ScopeLevel } from "@prisma/client";
+import { ScopeLevel, type Role } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 
 import { prisma } from "@/lib/db";
 import { requireUser, hashPassword } from "@/lib/auth";
-import { canManageLocations, canManageUsers } from "@/lib/permissions";
+import { ROLE_LABELS, canManageLocations, canManageUsers, isAdministrator } from "@/lib/permissions";
 import { logActivity } from "@/lib/activity";
 import { parseRoster } from "@/lib/roster-import";
 import { isValidTimezone } from "@/lib/time";
@@ -171,14 +171,19 @@ export async function importRoster(
         const existing = byEmail.get(person.email);
         let userId: string;
         if (existing) {
-          // An administrator is never demoted by a spreadsheet.
-          if (existing.role === Role.ADMIN && person.role !== Role.ADMIN) {
-            issues.push({ row: 0, message: `${person.email} is an administrator; their role was left as Administrator.` });
+          // An administrator, of either kind, is never demoted by a
+          // spreadsheet — and a roster cannot make anyone one.
+          const keepRole = isAdministrator(existing);
+          if (keepRole && person.role !== existing.role) {
+            issues.push({
+              row: 0,
+              message: `${person.email} is an administrator (${ROLE_LABELS[existing.role]}); their role was left as it is.`,
+            });
           }
           await tx.user.update({
             where: { id: existing.id },
             data: {
-              role: existing.role === Role.ADMIN ? Role.ADMIN : person.role,
+              role: keepRole ? existing.role : person.role,
               // A leader the sheet only gives as an address keeps their name.
               name: person.namedInSheet ? person.name : undefined,
               phone: person.phone ?? undefined,
@@ -220,7 +225,7 @@ export async function importRoster(
       // and the person importing are outside the roster's say.
       const rosterEmails = new Set(emails);
       const missingPeople = existingPeople.filter(
-        (p) => p.role !== Role.ADMIN && p.id !== actor.id && !rosterEmails.has(p.email.toLowerCase()),
+        (p) => !isAdministrator(p) && p.id !== actor.id && !rosterEmails.has(p.email.toLowerCase()),
       );
       const missingIds = missingPeople.map((p) => p.id);
       const losingStores = missingIds.length

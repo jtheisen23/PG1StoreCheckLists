@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
-import { canManageTemplates } from "@/lib/permissions";
+import { canManageEmail, canManageTemplates } from "@/lib/permissions";
 import { AdminTabs } from "./tabs";
 
 export default async function AdminLayout({
@@ -13,7 +13,7 @@ export default async function AdminLayout({
 
   return (
     <>
-      <AdminTabs />
+      <AdminTabs emailLocked={!canManageEmail(user)} />
       {children}
     </>
   );

@@ -54,8 +54,10 @@ test("a person covers a store through any scope that reaches it", () => {
   assert.equal(coversPlace(director, store), true);
   assert.equal(coversPlace(vp, store), true);
   assert.equal(coversPlace(president, store), true);
-  // An administrator holds the whole company by being one, as in access.
+  // An administrator holds the whole company by being one, as in access —
+  // a Config Admin too, though they cannot change who is emailed.
   assert.equal(coversPlace(admin, elsewhere), true);
+  assert.equal(coversPlace(person("config@pg1.test", Role.CONFIG_ADMIN), elsewhere), true);
   // Somebody holding nothing covers nothing.
   assert.equal(coversPlace(person("new@pg1.test", Role.DIRECTOR_OF_OPS), store), false);
 });

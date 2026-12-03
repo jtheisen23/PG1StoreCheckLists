@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { ROLE_LABELS } from "@/lib/permissions";
+import { ROLE_LABELS, grantableRoles, personChangeProblem } from "@/lib/permissions";
 import { Badge, Card, EmptyState, PageHeader } from "@/components/ui";
 import { relativeTime } from "@/lib/time";
 import { toggleUserActive } from "@/server/admin-service";
@@ -57,6 +57,7 @@ export default async function UsersPage() {
   ]);
 
   const knownDomains = await knownEmailDomains(user.orgId);
+  const roles = grantableRoles(user, Object.keys(ROLE_LABELS) as Role[]);
 
   return (
     <>
@@ -88,68 +89,77 @@ export default async function UsersPage() {
           ) : (
             <Card className="overflow-hidden">
               <ul>
-                {people.map((person) => (
-                  <PersonRow
-                    key={person.id}
-                    person={accessOf(person)}
-                    directory={directory}
-                    isSelf={person.id === user.id}
-                    actions={
-                      /*
-                        Setting a password is offered on your own row too. An
-                        administrator who set the organization up was signed in by
-                        that act and may never have typed their password — which
-                        is exactly when they cannot sign in anywhere else.
-                        Deactivating yourself stays off the table.
-                      */
-                      <>
-                        {person.id === user.id ? (
-                          <span className="text-faint text-[12px]">You</span>
-                        ) : null}
-                        <ResetPassword
-                          userId={person.id}
-                          name={person.id === user.id ? "yourself" : person.name}
-                        />
-                        {person.id === user.id ? null : (
-                          <form action={toggleUserActive}>
-                            <input type="hidden" name="userId" value={person.id} />
-                            <button
-                              type="submit"
-                              className="text-[12px] font-medium"
-                              style={{
-                                color: person.active ? "var(--fail)" : "var(--info)",
-                              }}
-                            >
-                              {person.active ? "Deactivate" : "Reactivate"}
-                            </button>
-                          </form>
-                        )}
-                      </>
-                    }
-                  >
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="text-[14px] font-medium">{person.name}</p>
-                      <Badge tone={person.active ? "neutral" : "fail"}>
-                        {person.active ? ROLE_LABELS[person.role] : "Deactivated"}
-                      </Badge>
-                    </div>
-                    <p className="text-muted mt-0.5 text-[12px]">
-                      {person.email}
-                      {person.lastLoginAt
-                        ? ` · last signed in ${relativeTime(person.lastLoginAt)}`
-                        : " · never signed in"}
-                    </p>
-                    <p className="text-faint mt-1 text-[12px]">
-                      {describeScopes(person.scopes)}
-                    </p>
-                  </PersonRow>
-                ))}
+                {people.map((person) => {
+                  // A Config Admin sees an Administrator's row but cannot
+                  // change it: no role, stores, password or deactivating.
+                  const locked = personChangeProblem(user, person);
+                  return (
+                    <PersonRow
+                      key={person.id}
+                      person={accessOf(person)}
+                      directory={directory}
+                      roles={roles}
+                      isSelf={person.id === user.id}
+                      locked={locked}
+                      actions={
+                        /*
+                          Setting a password is offered on your own row too. An
+                          administrator who set the organization up was signed in by
+                          that act and may never have typed their password — which
+                          is exactly when they cannot sign in anywhere else.
+                          Deactivating yourself stays off the table.
+                        */
+                        locked ? null : (
+                          <>
+                            {person.id === user.id ? (
+                              <span className="text-faint text-[12px]">You</span>
+                            ) : null}
+                            <ResetPassword
+                              userId={person.id}
+                              name={person.id === user.id ? "yourself" : person.name}
+                            />
+                            {person.id === user.id ? null : (
+                              <form action={toggleUserActive}>
+                                <input type="hidden" name="userId" value={person.id} />
+                                <button
+                                  type="submit"
+                                  className="text-[12px] font-medium"
+                                  style={{
+                                    color: person.active ? "var(--fail)" : "var(--info)",
+                                  }}
+                                >
+                                  {person.active ? "Deactivate" : "Reactivate"}
+                                </button>
+                              </form>
+                            )}
+                          </>
+                        )
+                      }
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-[14px] font-medium">{person.name}</p>
+                        <Badge tone={person.active ? "neutral" : "fail"}>
+                          {person.active ? ROLE_LABELS[person.role] : "Deactivated"}
+                        </Badge>
+                      </div>
+                      <p className="text-muted mt-0.5 text-[12px]">
+                        {person.email}
+                        {person.lastLoginAt
+                          ? ` · last signed in ${relativeTime(person.lastLoginAt)}`
+                          : " · never signed in"}
+                      </p>
+                      <p className="text-faint mt-1 text-[12px]">
+                        {describeScopes(person.scopes)}
+                      </p>
+                    </PersonRow>
+                  );
+                })}
               </ul>
             </Card>
           )}
         </div>
 
-        <NewUserForm {...directory} />
+        <NewUserForm {...directory} roles={roles} />
       </div>
     </>
   );

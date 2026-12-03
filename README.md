@@ -76,7 +76,10 @@ region, district and store.
   **Add person** sits on the dashboard as well as the People screen, so an
   admin can onboard someone without leaving what they were looking at, and
   **Edit role & access** on anyone's row changes their role or stores later.
-- **Email**: connect the company's Google account in the app, then add rules —
+- **Config Admin**: a second administrator role with all of Admin except
+  Email, which shows locked. A Config Admin cannot make anyone an
+  Administrator or touch an Administrator's account
+- **Email** (Administrators only): connect the company's Google account in the app, then add rules —
   a daily execution report each morning, and alerts when a checklist or a
   critical item fails, an action is assigned, or a close is rated Needs
   better. Recipients by role follow the roster, so each leader hears about
@@ -136,6 +139,7 @@ account uses the password `checklists2026` (override with `SEED_PASSWORD`).
 | Role | Email | Sees |
 |---|---|---|
 | Administrator | `admin@pg1.test` | Everything |
+| Config Admin | `config@pg1.test` | Everything; all of Admin except Email |
 | Regional Director | `rd.midwest@pg1.test` | One region |
 | District Manager | `dm.chicagometro@pg1.test` | One district |
 | General Manager | `gm.1@pg1.test` | One store |

@@ -16,7 +16,15 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { requireUser, hashPassword, verifyPassword, readClaims } from "@/lib/auth";
 import { logActivity } from "@/lib/activity";
-import { canManageTemplates, canManageUsers, roleChangeProblem } from "@/lib/permissions";
+import {
+  canGrantRole,
+  canManageEmail,
+  canManageTemplates,
+  canManageUsers,
+  isAdministrator,
+  personChangeProblem,
+  roleChangeProblem,
+} from "@/lib/permissions";
 import { ROLE_LABELS } from "@/lib/role-labels";
 import { parseChecklist } from "@/lib/checklist-import";
 import { parseStores, type Grouping } from "@/lib/store-import";
@@ -796,6 +804,11 @@ export async function setChecklistRecipients(
   formData: FormData,
 ): Promise<FormState> {
   const user = await requireAdmin();
+  // Who a checklist emails is an email decision, locked to a Config Admin
+  // like the rules under Admin → Email.
+  if (!canManageEmail(user)) {
+    return { error: "Only an Administrator can change who this checklist emails." };
+  }
 
   const templateId = String(formData.get("templateId") ?? "");
   const template = await prisma.checklistTemplate.findFirst({
@@ -1400,13 +1413,20 @@ export async function createUser(
     };
   }
 
+  if (!canGrantRole(user, parsed.data.role)) {
+    return { error: "Only an Administrator can make someone an Administrator." };
+  }
+
   const existing = await prisma.user.findUnique({
     where: { email: parsed.data.email },
     select: { id: true },
   });
   if (existing) return { error: "Someone already uses that email address." };
 
-  const scopeLevel = String(formData.get("scopeLevel") ?? "LOCATION") as ScopeLevel;
+  // An administrator sees everything by being one; record it as such.
+  const scopeLevel = isAdministrator(parsed.data)
+    ? ScopeLevel.ORG
+    : (String(formData.get("scopeLevel") ?? "LOCATION") as ScopeLevel);
   const scopeIds = formData.getAll("scopeIds").map(String).filter(Boolean);
 
   if (scopeLevel !== ScopeLevel.ORG && !scopeIds.length) {
@@ -1505,7 +1525,7 @@ export async function updateUserAccess(
   if (problem) return { error: problem };
 
   // An administrator sees everything by being one; record it as such.
-  const levelValue = role === Role.ADMIN ? ScopeLevel.ORG : String(formData.get("scopeLevel") ?? "");
+  const levelValue = isAdministrator({ role }) ? ScopeLevel.ORG : String(formData.get("scopeLevel") ?? "");
   if (!SCOPE_LEVELS.has(levelValue)) return { error: "Choose what this person sees." };
   const level = levelValue as ScopeLevel;
   const asked = level === ScopeLevel.ORG
@@ -1615,9 +1635,11 @@ export async function resetUserPassword(
 
   const target = await prisma.user.findFirst({
     where: { id: userId, orgId: user.orgId },
-    select: { id: true, name: true, email: true },
+    select: { id: true, name: true, email: true, role: true },
   });
   if (!target) return { error: "That person is not in your organization." };
+  const problem = personChangeProblem(user, target);
+  if (problem) return { error: problem };
 
   // Resetting somebody else's password ends their sessions, because the old
   // password is no longer trusted. Resetting your own keeps the one you are
@@ -1722,9 +1744,9 @@ export async function toggleUserActive(formData: FormData) {
 
   const target = await prisma.user.findFirst({
     where: { id: userId, orgId: user.orgId },
-    select: { id: true, active: true, name: true },
+    select: { id: true, active: true, name: true, role: true },
   });
-  if (!target) return;
+  if (!target || personChangeProblem(user, target)) return;
 
   await prisma.user.update({
     where: { id: target.id },
