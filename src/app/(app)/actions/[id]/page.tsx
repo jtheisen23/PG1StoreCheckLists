@@ -63,7 +63,9 @@ export default async function ActionDetailPage({
       orgId: user.orgId,
       active: true,
       OR: [
-        { role: { in: ["ADMIN", "CONFIG_ADMIN", "REGIONAL", "DISTRICT"] } },
+        // Whoever sees every store: anyone holding the whole company.
+        { scopes: { some: { level: "ORG" } } },
+        { role: { in: ["REGIONAL", "DISTRICT"] } },
         { scopes: { some: { locationId: action.location.id } } },
       ],
     },

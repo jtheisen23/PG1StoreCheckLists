@@ -107,10 +107,12 @@ model Location {
 // People & access
 // ---------------------------------------------------------------------------
 
+/// A person's job. What it lets them do in the stores they see — lead, assign,
+/// verify — is in `src/lib/role-access.ts`. It never makes anyone an
+/// administrator: that is `UserRights`, a separate choice, so a Vice President
+/// can be given the checklists without stopping being a Vice President.
 enum Role {
-  ADMIN // full org control: templates, users, everything
-  CONFIG_ADMIN // everything in Admin except email; cannot make or change an ADMIN
-  PRESIDENT // company leadership: sees everything, configures nothing
+  PRESIDENT // company leadership
   VICE_PRESIDENT // company leadership
   DIRECTOR_OF_OPS // operations leadership across regions
   REGIONAL // read/act across assigned regions
@@ -121,6 +123,13 @@ enum Role {
   STAFF // completes checklists only
 }
 
+/// What someone may configure, independent of their job.
+enum UserRights {
+  EMPLOYEE // no Admin section
+  CONFIG_ADMIN // everything in Admin except Email; cannot make or change an ADMIN
+  ADMIN // everything, Email included
+}
+
 enum ScopeLevel {
   ORG
   REGION
@@ -129,17 +138,18 @@ enum ScopeLevel {
 }
 
 model User {
-  id           String    @id @default(cuid())
+  id           String     @id @default(cuid())
   orgId        String
-  email        String    @unique
+  email        String     @unique
   name         String
   passwordHash String
-  role         Role      @default(STAFF)
-  active       Boolean   @default(true)
+  role         Role       @default(STAFF)
+  rights       UserRights @default(EMPLOYEE)
+  active       Boolean    @default(true)
   phone        String?
   lastLoginAt  DateTime?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
 
   org               Organization       @relation(fields: [orgId], references: [id], onDelete: Cascade)
   scopes            UserScope[]

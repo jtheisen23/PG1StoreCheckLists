@@ -55,6 +55,7 @@ export async function login(
       email: true,
       name: true,
       role: true,
+      rights: true,
       active: true,
       passwordHash: true,
     },

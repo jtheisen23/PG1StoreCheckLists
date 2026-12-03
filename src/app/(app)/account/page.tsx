@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 import { requireUser } from "@/lib/auth";
-import { ROLE_LABELS } from "@/lib/role-labels";
+import { roleAndRightsLabel } from "@/lib/role-labels";
 import { PageHeader } from "@/components/ui";
 import { PasswordForm } from "./password-form";
 
@@ -15,7 +15,7 @@ export default async function AccountPage() {
     <>
       <PageHeader
         title="Your account"
-        description={`${user.name} · ${user.email} · ${ROLE_LABELS[user.role]}`}
+        description={`${user.name} · ${user.email} · ${roleAndRightsLabel(user)}`}
       />
       <PasswordForm />
     </>

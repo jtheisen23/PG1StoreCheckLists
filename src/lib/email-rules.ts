@@ -1,7 +1,5 @@
 import type { EmailTrigger, Role, ScopeLevel } from "@prisma/client";
 
-import { isAdministrator } from "./role-access";
-
 /**
  * Email rules: when something happens, who hears about it.
  *
@@ -113,9 +111,13 @@ export function scopeCovers(scope: ScopeRow, place: Place): boolean {
   }
 }
 
-/** An administrator (either kind) covers the whole organization by being one, as in access. */
+/**
+ * Whether a person covers a store: by their scopes alone, as in access.
+ * Administrator rights are not a scope — a Vice President who also edits the
+ * checklists hears about their own stores, not every store in the company.
+ */
 export function coversPlace(person: Person, place: Place): boolean {
-  return isAdministrator(person) || person.scopes.some((scope) => scopeCovers(scope, place));
+  return person.scopes.some((scope) => scopeCovers(scope, place));
 }
 
 /** The stores a person would see on the dashboard: what their report covers. */

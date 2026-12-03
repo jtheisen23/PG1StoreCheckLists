@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
-import { Role, ScopeLevel } from "@prisma/client";
+import { ScopeLevel, UserRights } from "@prisma/client";
 import { z } from "zod";
 
 import { prisma } from "@/lib/db";
@@ -97,7 +97,9 @@ export async function createFirstAdmin(
           orgId: org.id,
           name: input.name,
           email: input.email,
-          role: Role.ADMIN,
+          // Their job is theirs to set on the People page; what makes them
+          // the administrator is their rights.
+          rights: UserRights.ADMIN,
           passwordHash: await hashPassword(input.password),
           scopes: { create: [{ level: ScopeLevel.ORG }] },
         },
@@ -107,6 +109,7 @@ export async function createFirstAdmin(
           email: true,
           name: true,
           role: true,
+          rights: true,
           active: true,
           org: { select: { name: true } },
         },

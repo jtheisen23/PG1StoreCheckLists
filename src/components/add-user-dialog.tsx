@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import type { Role } from "@prisma/client";
+import type { UserRights } from "@prisma/client";
 
 import { Button } from "@/components/buttons";
 import { NewUserForm, type DirectoryOptions } from "@/components/new-user-form";
@@ -11,7 +11,13 @@ import { NewUserForm, type DirectoryOptions } from "@/components/new-user-form";
  * Lets an administrator add someone without leaving the page they are on.
  * The form is the same one the People screen uses, so the two never drift.
  */
-export function AddUserDialog({ directory, roles }: { directory: DirectoryOptions; roles: Role[] }) {
+export function AddUserDialog({
+  directory,
+  rightsOffered,
+}: {
+  directory: DirectoryOptions;
+  rightsOffered: UserRights[];
+}) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
   const router = useRouter();
@@ -43,7 +49,7 @@ export function AddUserDialog({ directory, roles }: { directory: DirectoryOption
           <div>
             <h2 className="text-[15px] font-semibold tracking-tight">Add a person</h2>
             <p className="text-muted mt-0.5 text-[13px]">
-              Their role and scope decide which stores they can see.
+              Their role is their job, their rights what they can configure, and Sees which stores they get.
             </p>
           </div>
           <button
@@ -59,7 +65,7 @@ export function AddUserDialog({ directory, roles }: { directory: DirectoryOption
         <div className="max-h-[70vh] overflow-y-auto px-5 py-4">
           <NewUserForm
             {...directory}
-            roles={roles}
+            rightsOffered={rightsOffered}
             chrome="bare"
             onCreated={() => router.refresh()}
           />

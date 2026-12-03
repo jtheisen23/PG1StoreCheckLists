@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect } from "react";
 import { useFormStatus } from "react-dom";
-import type { Role } from "@prisma/client";
+import type { UserRights } from "@prisma/client";
 
 import { Card, CardHeader } from "@/components/ui";
 import { Button } from "@/components/buttons";
@@ -25,12 +25,12 @@ export function NewUserForm({
   regions,
   districts,
   locations,
-  roles,
+  rightsOffered,
   onCreated,
   chrome = "card",
 }: DirectoryOptions & {
-  /** What the person adding may hand out: `grantableRoles` on the server. */
-  roles: Role[];
+  /** What the person adding may hand out: `grantableRights` on the server. */
+  rightsOffered: UserRights[];
   onCreated?: () => void;
   /** "card" for the admin page; "bare" when embedded in a dialog. */
   chrome?: "card" | "bare";
@@ -75,8 +75,9 @@ export function NewUserForm({
 
         <AccessFields
           directory={{ regions, districts, locations }}
-          roles={roles}
+          rightsOffered={rightsOffered}
           initialRole="STAFF"
+          initialRights="EMPLOYEE"
           initialLevel="LOCATION"
           followRole
           state={state}

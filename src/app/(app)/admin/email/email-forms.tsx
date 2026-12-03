@@ -199,8 +199,6 @@ const RECIPIENT_ROLES: Role[] = [
   "OPERATOR",
   "GM",
   "MANAGER",
-  "ADMIN",
-  "CONFIG_ADMIN",
 ];
 
 /**

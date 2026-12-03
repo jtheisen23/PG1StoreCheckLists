@@ -3,7 +3,7 @@
 import { useActionState, useEffect, useMemo, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { useRouter } from "next/navigation";
-import type { Role } from "@prisma/client";
+import type { Role, UserRights } from "@prisma/client";
 
 import { Card, CardHeader } from "@/components/ui";
 import { Button } from "@/components/buttons";
@@ -20,9 +20,12 @@ export interface ExistingPerson {
   email: string;
   name: string;
   role: Role;
+  rights: UserRights;
   active: boolean;
   /** Holds the whole company rather than a list of stores. */
   wholeOrg: boolean;
+  /** The person importing may not change this account: `personChangeProblem`. */
+  locked: boolean;
 }
 
 export interface ExistingStore {
@@ -31,7 +34,7 @@ export interface ExistingStore {
   active: boolean;
 }
 
-const ROLE_ORDER: Role[] = ["PRESIDENT", "VICE_PRESIDENT", "DIRECTOR_OF_OPS", "REGIONAL", "DISTRICT", "OPERATOR", "GM", "MANAGER", "STAFF", "ADMIN", "CONFIG_ADMIN"];
+const ROLE_ORDER = Object.keys(ROLE_LABELS) as Role[];
 
 function Submit({ stores, people }: { stores: number; people: number }) {
   const { pending } = useFormStatus();
@@ -145,7 +148,7 @@ export function RosterPanel({
     <Card className="mb-4">
       <CardHeader
         title="Import your roster"
-        subtitle="Anyone already here keeps their account and password; their role and stores follow the roster. Administrators are never changed."
+        subtitle="Anyone already here keeps their account, password and user rights; their role and stores follow the roster."
         action={
           <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>
             Close
@@ -380,7 +383,8 @@ function Preview({
   const newPeople = preview.people.filter((p) => !known.has(p.email)).length;
   const changes = preview.people.flatMap((p) => {
     const was = known.get(p.email);
-    if (!was || isAdministrator(was)) return [];
+    if (!was) return [];
+    if (was.locked) return [`${was.name}: an Administrator — left as is`];
     const lines: string[] = [];
     if (was.role !== p.role) lines.push(`${was.name}: ${ROLE_LABELS[was.role]} → ${ROLE_LABELS[p.role]}`);
     if (!was.active) lines.push(`${was.name}: deactivated → active again`);

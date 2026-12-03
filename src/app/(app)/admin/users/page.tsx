@@ -2,7 +2,13 @@ import type { Metadata } from "next";
 
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { ROLE_LABELS, grantableRoles, personChangeProblem } from "@/lib/permissions";
+import {
+  RIGHTS_LABELS,
+  ROLE_LABELS,
+  grantableRights,
+  isAdministrator,
+  personChangeProblem,
+} from "@/lib/permissions";
 import { Badge, Card, EmptyState, PageHeader } from "@/components/ui";
 import { relativeTime } from "@/lib/time";
 import { toggleUserActive } from "@/server/admin-service";
@@ -13,7 +19,7 @@ import { knownEmailDomains } from "@/server/email-domains";
 import { NewUserForm } from "@/components/new-user-form";
 import { getDirectoryOptions } from "@/server/directory";
 import { DEFAULT_SCOPE } from "@/components/access-fields";
-import type { Role, ScopeLevel } from "@prisma/client";
+import type { Role, ScopeLevel, UserRights } from "@prisma/client";
 
 export const metadata: Metadata = { title: "People" };
 export const dynamic = "force-dynamic";
@@ -33,6 +39,7 @@ export default async function UsersPage() {
         name: true,
         email: true,
         role: true,
+        rights: true,
         active: true,
         lastLoginAt: true,
         scopes: {
@@ -57,13 +64,13 @@ export default async function UsersPage() {
   ]);
 
   const knownDomains = await knownEmailDomains(user.orgId);
-  const roles = grantableRoles(user, Object.keys(ROLE_LABELS) as Role[]);
+  const rightsOffered = grantableRights(user);
 
   return (
     <>
       <PageHeader
         title="People"
-        description={`${people.filter((p) => p.active).length} active of ${people.length}. Scope decides which stores someone sees.`}
+        description={`${people.filter((p) => p.active).length} active of ${people.length}. Role is their job, user rights what they can configure, and scope which stores they see.`}
       />
 
       <RosterPanel
@@ -72,8 +79,10 @@ export default async function UsersPage() {
           email: p.email,
           name: p.name,
           role: p.role,
+          rights: p.rights,
           active: p.active,
           wholeOrg: p.scopes.some((scope) => scope.level === "ORG"),
+          locked: personChangeProblem(user, p) !== null,
         }))}
         stores={stores}
         actorEmail={user.email}
@@ -91,14 +100,14 @@ export default async function UsersPage() {
               <ul>
                 {people.map((person) => {
                   // A Config Admin sees an Administrator's row but cannot
-                  // change it: no role, stores, password or deactivating.
+                  // change it: no role, rights, stores, password or deactivating.
                   const locked = personChangeProblem(user, person);
                   return (
                     <PersonRow
                       key={person.id}
                       person={accessOf(person)}
                       directory={directory}
-                      roles={roles}
+                      rightsOffered={rightsOffered}
                       isSelf={person.id === user.id}
                       locked={locked}
                       actions={
@@ -141,6 +150,9 @@ export default async function UsersPage() {
                         <Badge tone={person.active ? "neutral" : "fail"}>
                           {person.active ? ROLE_LABELS[person.role] : "Deactivated"}
                         </Badge>
+                        {isAdministrator(person) ? (
+                          <Badge tone="info">{RIGHTS_LABELS[person.rights]}</Badge>
+                        ) : null}
                       </div>
                       <p className="text-muted mt-0.5 text-[12px]">
                         {person.email}
@@ -159,7 +171,7 @@ export default async function UsersPage() {
           )}
         </div>
 
-        <NewUserForm {...directory} roles={roles} />
+        <NewUserForm {...directory} rightsOffered={rightsOffered} />
       </div>
     </>
   );
@@ -174,6 +186,7 @@ function accessOf(person: {
   id: string;
   name: string;
   role: Role;
+  rights: UserRights;
   scopes: { level: ScopeLevel; regionId: string | null; districtId: string | null; locationId: string | null }[];
 }): PersonAccess {
   const levels = [...new Set(person.scopes.map((s) => s.level))];
@@ -188,6 +201,7 @@ function accessOf(person: {
     id: person.id,
     name: person.name,
     role: person.role,
+    rights: person.rights,
     level,
     picked,
     mixed: !levels.includes("ORG") && levels.length > 1,

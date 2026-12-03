@@ -17,27 +17,37 @@ npm run typecheck && npm test && npm run build
   requires them, and are marked `"use client"`.
 - **Role rules are testable.** The pure role predicates live in
   `src/lib/role-access.ts` — no `server-only`, and Prisma for types only, so
-  the role picker can use them too — and `permissions.ts` re-exports them
+  the access form can use them too — and `permissions.ts` re-exports them
   next to the scope checks that do need the database. Keep them there:
   `tests/role-access.test.ts` asserts that only an administrator can manage
-  checklists, people and stores, and walks every role in the schema so a new
-  one cannot slip through on a fallback. A rule nobody can test is a rule
-  nobody notices loosening. `roleChangeProblem` lives there too: nobody
-  changes their own role, so an organization cannot demote its last
-  administrator by accident. Role and stores share one form,
-  `components/access-fields.tsx`, for adding a person and editing one.
-- **Two kinds of administrator.** `ADMIN` and `CONFIG_ADMIN` both run the
-  Admin section and see every store by holding the role (`isAdministrator`).
-  A Config Admin finds Email locked — the account, the rules and a
-  checklist's own recipients (`canManageEmail`) — and cannot make anyone an
-  `ADMIN` or change an `ADMIN`'s account (`canGrantRole`,
-  `personChangeProblem`), because either would be a way round the lock. Check
-  those on the server, not just by hiding a control; anywhere that asks "is
-  this an administrator" uses `isAdministrator`, never `role === "ADMIN"`,
-  unless it means Email or authority over another Administrator.
+  checklists, people and stores, and walks every role and every level of
+  rights in the schema, in every pairing, so a new one cannot slip through on
+  a fallback. A rule nobody can test is a rule nobody notices loosening.
+  `rightsChangeProblem` lives there too: nobody changes their own user
+  rights, so an organization cannot lose its last administrator by accident
+  (their own job title and stores are fine). Role, rights and stores share one
+  form, `components/access-fields.tsx`, for adding a person and editing one.
+- **Role is the job; rights are separate.** `User.role` is only a job title
+  (President down to Team Member) and decides what someone does in the stores
+  they see. `User.rights` (`UserRights`: `EMPLOYEE`, `CONFIG_ADMIN`, `ADMIN`)
+  decides what they may configure, so a Vice President can edit checklists
+  and still be a Vice President. Never put an administrator back into `Role`.
+  Either kind of administrator runs the Admin section (`isAdministrator`) and
+  counts as leadership (`isLeader`) whatever their job. A Config Admin finds
+  Email locked — the account, the rules and a checklist's own recipients
+  (`canManageEmail`) — and cannot make anyone an `ADMIN` or change an
+  `ADMIN`'s account (`canGrantRights`, `personChangeProblem`), because either
+  would be a way round the lock. Check those on the server, not just by hiding
+  a control; anywhere that asks "is this an administrator" uses
+  `isAdministrator`, never `rights === "ADMIN"`, unless it means Email or
+  authority over another Administrator. Rights are not a scope: which stores'
+  walks, scores and email an administrator gets is their `UserScope` rows like
+  anyone else's, so the developer holds an ORG scope and a VP with Config Admin
+  rights keeps their own patch.
 - **Scoping is not optional.** Any query touching store data must be filtered
   by `getAccessibleLocationIds(user)` (or `assertLocationAccess`). Role alone
-  is never sufficient — a user's `UserScope` rows decide what they can see.
+  is never sufficient, and nor are rights — a user's `UserScope` rows decide
+  what they can see.
 - **Server-only modules.** `src/lib/auth.ts`, `permissions.ts`, `activity.ts`,
   `storage.ts` and everything in `src/server/` import `server-only`. Anything a
   client component needs (label maps, pure helpers) lives elsewhere —
@@ -197,8 +207,11 @@ npm run typecheck && npm test && npm run build
   Somebody no longer on it stops holding stores (whole-company access is not
   a store, so a president or regional lead it does not name keeps it);
   deactivating them, or closing stores no longer on it, are explicit choices
-  on the form, never side effects. It never demotes or touches an administrator of
-  either kind (`isAdministrator`), never deletes anybody, keeps
+  on the form, never side effects. It sets the job titles and stores of
+  everyone it names, administrators included, but never changes anybody's
+  user rights, never strips or deactivates an administrator it does not name
+  (`isAdministrator`), and leaves a full Administrator's account alone when a
+  Config Admin runs it (`personChangeProblem`). It never deletes anybody, keeps
   a leader's existing name when the sheet only gives an address, and leaves an
   existing store's timezone alone unless the roster settles it.
   `findSuspectDomains` flags an address whose domain is within two edits of a

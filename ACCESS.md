@@ -69,31 +69,51 @@ place leaves a second key to the building lying under the mat.
 - The reset is written to the activity log against that account, so an
   out-of-band password change is visible afterwards rather than silent.
 
-## Two kinds of administrator
+## Role, user rights and stores
 
-- **Administrator** — everything, including **Admin → Email**.
-- **Config Admin** — everything in Admin except Email: stores, checklists,
-  schedules, close rating, sub specs, people and branding. The Email tab shows
-  a padlock, and a checklist's *Email this audit* list is read-only. They also
-  cannot make anyone an Administrator, or change an Administrator's role,
-  stores or password, or deactivate one — any of those would be a way round
-  the lock. They can manage everyone else, other Config Admins included.
+Every person has three things, chosen separately on their row:
 
-Both see every store by holding the role, and a roster import never demotes
-either. The break-glass recovery below is for an Administrator only.
+- **Role** — their job: President, Vice President, Director of Operations,
+  Regional Director, District Manager, Operator, General Manager, Shift Manager
+  or Team Member. It decides what they do in their stores: lead, assign
+  corrective actions, verify them.
+- **User rights** — what they may configure:
+  - **Employee** — no Admin section. Almost everybody.
+  - **Config Admin** — everything in Admin except Email: stores, checklists,
+    schedules, close rating, sub specs, people and branding. The Email tab
+    shows a padlock, and a checklist's *Email this audit* list is read-only.
+    They also cannot make anyone an Administrator, or change an
+    Administrator's role, rights, stores or password, or deactivate one — any
+    of those would be a way round the lock. They can manage everyone else,
+    other Config Admins included.
+  - **Administrator** — everything, including **Admin → Email**.
+- **Sees** — which stores' walks, scores, actions and email they get.
 
-## Changing someone's role or stores
+Because they are separate, a Vice President who needs to edit the checklists
+is a Vice President with Config Admin rights: they keep their own stores on
+Today and in their email, and get the whole of Admin as well. Either kind of
+administrator also gets the leadership views (Dashboard, Activity), whatever
+their job, but only for the stores they see.
+
+A roster import sets roles and stores from the sheet and never changes anyone's
+user rights. The break-glass recovery below is for an Administrator only.
+
+## Changing someone's role, rights or stores
 
 Admin → People → **Edit role & access** on anyone's row. It opens with their
-role and the stores, districts or regions they see already ticked; change
-either and save. It applies on their next page — nobody is signed out, because
-the app checks a person's role and stores on every request.
+role, their user rights and the stores, districts or regions they see already
+ticked; change any of them and save. It applies on their next page — nobody is
+signed out, because the app checks a person's role, rights and stores on every
+request.
 
-- **Nobody changes their own role.** Another administrator has to. An
-  administrator who demotes themselves by mistake cannot undo it, and if they
-  were the only one, the organization would have none left.
-- **An administrator always sees every store** — a Config Admin too — so
-  choosing either role hides the store list.
+- **Nobody changes their own user rights.** Another administrator has to. An
+  administrator who removes their own rights by mistake cannot undo it, and if
+  they were the only one, the organization would have none left. Your own job
+  title and stores you may change.
+- **Rights do not decide which stores someone sees.** Admin reaches every
+  store's checklists and schedules regardless; *Sees* decides whose walks,
+  scores and email they get. Choose **Entire organization** for someone who
+  should see everything.
 - **Changing the role keeps the stores.** Promoting a general manager to
   operator leaves them on the store they run.
 - **A closed store they hold is kept** even though closed stores are not listed,
@@ -103,8 +123,8 @@ the app checks a person's role and stores on every request.
   until the roster is imported again. Change the roster too.
 
 Every change is in the activity log under People & sign-ins
-(`user.role_changed`, `user.access_changed`), saying what it was before and
-after.
+(`user.rights_changed`, `user.role_changed`, `user.access_changed`), saying
+what it was before and after.
 
 ## What does not exist yet
 

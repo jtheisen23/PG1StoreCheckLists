@@ -1,7 +1,7 @@
 import "server-only";
 
 import { timingSafeEqual } from "crypto";
-import { Role } from "@prisma/client";
+import { UserRights } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
 import { hashPassword } from "@/lib/auth";
@@ -69,12 +69,12 @@ export async function recoverAdminPassword(input: {
   const email = input.email.trim().toLowerCase();
   const user = await prisma.user.findUnique({
     where: { email },
-    select: { id: true, name: true, email: true, role: true, active: true, orgId: true },
+    select: { id: true, name: true, email: true, rights: true, active: true, orgId: true },
   });
 
   // Only an administrator, and only one who is still active. Recovery exists to
   // restore an account that already had control, not to hand it to a new one.
-  if (!user || user.role !== Role.ADMIN || !user.active) {
+  if (!user || user.rights !== UserRights.ADMIN || !user.active) {
     return {
       ok: false,
       message:

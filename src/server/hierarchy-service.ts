@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 
 import { prisma } from "@/lib/db";
 import { requireUser, hashPassword } from "@/lib/auth";
-import { ROLE_LABELS, canManageLocations, canManageUsers, isAdministrator } from "@/lib/permissions";
+import { canManageLocations, canManageUsers, isAdministrator, personChangeProblem } from "@/lib/permissions";
 import { logActivity } from "@/lib/activity";
 import { parseRoster } from "@/lib/roster-import";
 import { isValidTimezone } from "@/lib/time";
@@ -45,8 +45,10 @@ function temporaryPassword(): string {
  * import. Scopes are replaced from the sheet. Somebody no longer on it stops
  * holding stores; deactivating them, and closing stores that are no longer on
  * it, are separate choices the administrator makes on the form — never a side
- * effect. Nothing is deleted, an administrator is never demoted or touched, and
- * nobody can lock themselves out.
+ * effect. Nothing is deleted, nobody's user rights are changed (a sheet of jobs
+ * says nothing about who configures the system), an administrator is never
+ * stripped of stores or deactivated for being off the sheet, and nobody can
+ * lock themselves out.
  */
 export async function importRoster(
   _prev: RosterImportState,
@@ -64,7 +66,7 @@ export async function importRoster(
 
   const existingPeople = await prisma.user.findMany({
     where: { orgId: actor.orgId },
-    select: { id: true, email: true, name: true, role: true, active: true },
+    select: { id: true, email: true, name: true, role: true, rights: true, active: true },
   });
   const knownNames = Object.fromEntries(existingPeople.map((p) => [p.email.toLowerCase(), p.name]));
 
@@ -171,19 +173,21 @@ export async function importRoster(
         const existing = byEmail.get(person.email);
         let userId: string;
         if (existing) {
-          // An administrator, of either kind, is never demoted by a
-          // spreadsheet — and a roster cannot make anyone one.
-          const keepRole = isAdministrator(existing);
-          if (keepRole && person.role !== existing.role) {
+          // The roster sets jobs and stores, never user rights, so a Vice
+          // President who edits the checklists stays one and keeps doing so.
+          // A Config Admin's import reaches an Administrator's account no
+          // further than the People page does.
+          if (personChangeProblem(actor, existing)) {
             issues.push({
               row: 0,
-              message: `${person.email} is an administrator (${ROLE_LABELS[existing.role]}); their role was left as it is.`,
+              message: `${person.email} is an Administrator, and only an Administrator can change their account; it was left as it is.`,
             });
+            continue;
           }
           await tx.user.update({
             where: { id: existing.id },
             data: {
-              role: keepRole ? existing.role : person.role,
+              role: person.role,
               // A leader the sheet only gives as an address keeps their name.
               name: person.namedInSheet ? person.name : undefined,
               phone: person.phone ?? undefined,

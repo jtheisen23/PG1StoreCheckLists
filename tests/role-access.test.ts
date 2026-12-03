@@ -1,30 +1,35 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Role } from "@prisma/client";
+import { Role, UserRights } from "@prisma/client";
 
 import {
+  RIGHTS_ORDER,
   canAssignActions,
-  canGrantRole,
+  canGrantRights,
   canManageEmail,
   canManageLocations,
   canManageTemplates,
   canManageUsers,
   canSeeDashboard,
-  grantableRoles,
+  grantableRights,
   isAdministrator,
   personChangeProblem,
-  roleChangeProblem,
+  rightsChangeProblem,
   canVerifyActions,
   isLeader,
 } from "../src/lib/role-access";
 
 const EVERY_ROLE = Object.values(Role);
-const ADMINISTRATORS: Role[] = [Role.ADMIN, Role.CONFIG_ADMIN];
-const NOT_ADMIN = EVERY_ROLE.filter((role) => !ADMINISTRATORS.includes(role));
+const EVERY_RIGHTS = Object.values(UserRights);
+const ADMINISTRATORS: UserRights[] = [UserRights.ADMIN, UserRights.CONFIG_ADMIN];
 
-function as(role: Role) {
-  return { role };
+/** Somebody with a job and no rights: what almost everybody is. */
+function as(role: Role, rights: UserRights = UserRights.EMPLOYEE) {
+  return { role, rights };
 }
+
+/** Every combination of job and rights, so no pairing slips through. */
+const EVERYONE = EVERY_ROLE.flatMap((role) => EVERY_RIGHTS.map((rights) => as(role, rights)));
 
 test("every role in the schema is covered by these tests", () => {
   // A role added to the schema without a decision here would otherwise slip
@@ -32,8 +37,6 @@ test("every role in the schema is covered by these tests", () => {
   assert.deepEqual(
     [...EVERY_ROLE].sort(),
     [
-      "ADMIN",
-      "CONFIG_ADMIN",
       "DIRECTOR_OF_OPS",
       "DISTRICT",
       "GM",
@@ -47,115 +50,36 @@ test("every role in the schema is covered by these tests", () => {
   );
 });
 
-test("only an administrator, of either kind, can change or delete a checklist", () => {
-  for (const role of ADMINISTRATORS) {
-    assert.equal(canManageTemplates(as(role)), true, `${role} should manage checklists`);
-  }
-  for (const role of NOT_ADMIN) {
-    assert.equal(
-      canManageTemplates(as(role)),
-      false,
-      `${role} must not be able to manage checklists`,
-    );
+test("every level of user rights is covered, and offered least first", () => {
+  assert.deepEqual([...EVERY_RIGHTS].sort(), ["ADMIN", "CONFIG_ADMIN", "EMPLOYEE"]);
+  assert.deepEqual(RIGHTS_ORDER, ["EMPLOYEE", "CONFIG_ADMIN", "ADMIN"]);
+});
+
+test("a job title never makes anyone an administrator; only rights do", () => {
+  for (const person of EVERYONE) {
+    const expected = ADMINISTRATORS.includes(person.rights);
+    const who = `${person.role} with ${person.rights}`;
+    assert.equal(isAdministrator(person), expected, who);
+    assert.equal(canManageTemplates(person), expected, `${who}: checklists`);
+    assert.equal(canManageUsers(person), expected, `${who}: people`);
+    assert.equal(canManageLocations(person), expected, `${who}: stores`);
   }
 });
 
 test("only a full administrator can connect email or decide who is emailed", () => {
-  assert.equal(canManageEmail(as(Role.ADMIN)), true);
-  // The one thing in Admin a Config Admin cannot reach.
-  assert.equal(canManageEmail(as(Role.CONFIG_ADMIN)), false);
-  for (const role of NOT_ADMIN) {
-    assert.equal(canManageEmail(as(role)), false, `${role} must not manage email`);
-  }
-});
-
-test("a config admin runs everything in Admin except Email", () => {
-  const config = as(Role.CONFIG_ADMIN);
-  assert.equal(isAdministrator(config), true);
-  assert.equal(canManageTemplates(config), true);
-  assert.equal(canManageUsers(config), true);
-  assert.equal(canManageLocations(config), true);
-  assert.equal(canManageEmail(config), false);
-  // Org-wide like an administrator: the activity log, the rollups, sign-off.
-  assert.equal(isLeader(config), true);
-  assert.equal(canSeeDashboard(config), true);
-  assert.equal(canVerifyActions(config), true);
-});
-
-test("a config admin cannot get round the Email lock through People", () => {
-  const config = { id: "c1", role: Role.CONFIG_ADMIN };
-  const otherConfig = { id: "c2", role: Role.CONFIG_ADMIN };
-  const admin = { id: "a1", role: Role.ADMIN };
-  const gm = { id: "g1", role: Role.GM };
-
-  // Making an Administrator — adding one, or promoting anyone — is the obvious way round.
-  assert.equal(canGrantRole(config, Role.ADMIN), false);
-  assert.equal(grantableRoles(config, EVERY_ROLE).includes(Role.ADMIN), false);
-  assert.match(roleChangeProblem(config, gm, Role.ADMIN)!, /Only an Administrator can make/);
-  assert.match(roleChangeProblem(config, otherConfig, Role.ADMIN)!, /Only an Administrator can make/);
-
-  // Setting an Administrator's password is the other: their account is off limits entirely.
-  assert.match(personChangeProblem(config, admin)!, /Only an Administrator can change an Administrator/);
-  assert.match(roleChangeProblem(config, admin, Role.ADMIN)!, /Only an Administrator can change an Administrator/);
-  assert.notEqual(roleChangeProblem(config, admin, Role.GM), null);
-
-  // Everybody else is theirs to manage, other config admins included.
-  assert.equal(personChangeProblem(config, gm), null);
-  assert.equal(personChangeProblem(config, otherConfig), null);
-  assert.equal(roleChangeProblem(config, gm, Role.CONFIG_ADMIN), null);
-  assert.equal(roleChangeProblem(config, otherConfig, Role.GM), null);
-  assert.deepEqual(
-    grantableRoles(config, EVERY_ROLE),
-    EVERY_ROLE.filter((role) => role !== Role.ADMIN),
-  );
-  // And, like anyone, not their own role.
-  assert.match(roleChangeProblem(config, config, Role.GM)!, /can't change your own role/);
-  assert.equal(personChangeProblem(config, config), null);
-});
-
-test("an administrator can grant every role and change every account", () => {
-  const admin = { id: "a1", role: Role.ADMIN };
-  assert.deepEqual(grantableRoles(admin, EVERY_ROLE), EVERY_ROLE);
-  for (const role of EVERY_ROLE) {
-    assert.equal(personChangeProblem(admin, { role }), null, `an administrator should manage a ${role}`);
-  }
-  assert.equal(roleChangeProblem(admin, { id: "c1", role: Role.CONFIG_ADMIN }, Role.ADMIN), null);
-});
-
-test("nobody outside the administrators hands out any role", () => {
-  for (const role of NOT_ADMIN) {
-    assert.deepEqual(grantableRoles(as(role), EVERY_ROLE), [], `${role} must not grant roles`);
-    assert.match(personChangeProblem(as(role), as(Role.STAFF))!, /Administrator access/);
-  }
-});
-
-test("an administrator changes other people's roles, never their own", () => {
-  const admin = { id: "a1", role: Role.ADMIN };
-  const otherAdmin = { id: "a2", role: Role.ADMIN };
-  const gm = { id: "g1", role: Role.GM };
-
-  assert.equal(roleChangeProblem(admin, gm, Role.OPERATOR), null);
-  assert.equal(roleChangeProblem(admin, gm, Role.ADMIN), null);
-  // Another administrator can demote one; you cannot demote yourself.
-  assert.equal(roleChangeProblem(admin, otherAdmin, Role.GM), null);
-  assert.match(roleChangeProblem(admin, admin, Role.GM)!, /can't change your own role/);
-  // Saving your own access with your role unchanged is fine.
-  assert.equal(roleChangeProblem(admin, admin, Role.ADMIN), null);
-
-  for (const role of NOT_ADMIN) {
-    assert.match(
-      roleChangeProblem({ id: "x", role }, gm, Role.MANAGER)!,
-      /Administrator access/,
-      `${role} must not change anyone's role`,
+  for (const person of EVERYONE) {
+    assert.equal(
+      canManageEmail(person),
+      person.rights === UserRights.ADMIN,
+      `${person.role} with ${person.rights}`,
     );
-    // Least of all their own.
-    assert.notEqual(roleChangeProblem({ id: "x", role }, { id: "x", role }, Role.ADMIN), null);
   }
 });
 
 test("seniority is not system administration", () => {
   // The roles somebody will eventually be tempted to widen. A president sees
-  // the whole company and still cannot change what a store is asked to do.
+  // the whole company and still cannot change what a store is asked to do —
+  // unless somebody gives them the rights.
   for (const role of [
     Role.PRESIDENT,
     Role.VICE_PRESIDENT,
@@ -166,6 +90,112 @@ test("seniority is not system administration", () => {
     assert.equal(canManageTemplates(as(role)), false, `${role} must not manage checklists`);
     assert.equal(canManageUsers(as(role)), false, `${role} must not manage people`);
     assert.equal(canManageLocations(as(role)), false, `${role} must not manage stores`);
+  }
+});
+
+test("a vice president with config rights edits checklists and stays a vice president", () => {
+  const vp = as(Role.VICE_PRESIDENT, UserRights.CONFIG_ADMIN);
+  assert.equal(canManageTemplates(vp), true);
+  assert.equal(canManageUsers(vp), true);
+  assert.equal(canManageLocations(vp), true);
+  assert.equal(canManageEmail(vp), false);
+  assert.equal(isLeader(vp), true);
+  assert.equal(canSeeDashboard(vp), true);
+  assert.equal(canVerifyActions(vp), true);
+});
+
+test("administrator rights bring the leadership views, whatever the job", () => {
+  // Whoever changes what the stores are asked to do answers for the log of
+  // it — a Team Member who administers the system included.
+  for (const rights of ADMINISTRATORS) {
+    for (const role of EVERY_ROLE) {
+      const person = as(role, rights);
+      assert.equal(isLeader(person), true, `${role} with ${rights} should be leadership`);
+      assert.equal(canSeeDashboard(person), true, `${role} with ${rights} should see the dashboard`);
+      assert.equal(canAssignActions(person), true, `${role} with ${rights} should assign actions`);
+      assert.equal(canVerifyActions(person), true, `${role} with ${rights} should verify actions`);
+    }
+  }
+});
+
+test("a config admin cannot get round the Email lock through People", () => {
+  const config = { id: "c1", ...as(Role.VICE_PRESIDENT, UserRights.CONFIG_ADMIN) };
+  const otherConfig = { id: "c2", ...as(Role.GM, UserRights.CONFIG_ADMIN) };
+  const admin = { id: "a1", ...as(Role.STAFF, UserRights.ADMIN) };
+  const gm = { id: "g1", ...as(Role.GM) };
+
+  // Making an Administrator — adding one, or promoting anyone — is the obvious way round.
+  assert.equal(canGrantRights(config, UserRights.ADMIN), false);
+  assert.deepEqual(grantableRights(config), [UserRights.EMPLOYEE, UserRights.CONFIG_ADMIN]);
+  assert.match(rightsChangeProblem(config, gm, UserRights.ADMIN)!, /Only an Administrator can make/);
+  assert.match(rightsChangeProblem(config, otherConfig, UserRights.ADMIN)!, /Only an Administrator can make/);
+
+  // Setting an Administrator's password is the other: their account is off
+  // limits entirely, job title included.
+  assert.match(personChangeProblem(config, admin)!, /Only an Administrator can change an Administrator/);
+  assert.match(
+    rightsChangeProblem(config, admin, UserRights.ADMIN)!,
+    /Only an Administrator can change an Administrator/,
+  );
+  assert.notEqual(rightsChangeProblem(config, admin, UserRights.EMPLOYEE), null);
+
+  // Everybody else is theirs to manage, other config admins included.
+  assert.equal(personChangeProblem(config, gm), null);
+  assert.equal(personChangeProblem(config, otherConfig), null);
+  assert.equal(rightsChangeProblem(config, gm, UserRights.CONFIG_ADMIN), null);
+  assert.equal(rightsChangeProblem(config, otherConfig, UserRights.EMPLOYEE), null);
+  // And, like anyone, not their own rights — though their own job and stores are fine.
+  assert.match(rightsChangeProblem(config, config, UserRights.EMPLOYEE)!, /can't change your own user rights/);
+  assert.equal(personChangeProblem(config, config), null);
+});
+
+test("an administrator can grant every level of rights and change every account", () => {
+  const admin = { id: "a1", ...as(Role.STAFF, UserRights.ADMIN) };
+  assert.deepEqual(grantableRights(admin), RIGHTS_ORDER);
+  for (const person of EVERYONE) {
+    assert.equal(
+      personChangeProblem(admin, person),
+      null,
+      `an administrator should manage a ${person.role} with ${person.rights}`,
+    );
+  }
+  assert.equal(
+    rightsChangeProblem(admin, { id: "c1", ...as(Role.GM, UserRights.CONFIG_ADMIN) }, UserRights.ADMIN),
+    null,
+  );
+});
+
+test("nobody without administrator rights hands out rights or changes an account", () => {
+  for (const role of EVERY_ROLE) {
+    const employee = as(role);
+    assert.deepEqual(grantableRights(employee), [], `${role} must not grant rights`);
+    assert.match(personChangeProblem(employee, as(Role.STAFF))!, /Administrator access/);
+  }
+});
+
+test("an administrator changes other people's rights, never their own", () => {
+  const admin = { id: "a1", ...as(Role.PRESIDENT, UserRights.ADMIN) };
+  const otherAdmin = { id: "a2", ...as(Role.STAFF, UserRights.ADMIN) };
+  const gm = { id: "g1", ...as(Role.GM) };
+
+  assert.equal(rightsChangeProblem(admin, gm, UserRights.CONFIG_ADMIN), null);
+  assert.equal(rightsChangeProblem(admin, gm, UserRights.ADMIN), null);
+  // Another administrator can take an administrator's rights away; you cannot take your own.
+  assert.equal(rightsChangeProblem(admin, otherAdmin, UserRights.EMPLOYEE), null);
+  assert.match(rightsChangeProblem(admin, admin, UserRights.EMPLOYEE)!, /can't change your own user rights/);
+  assert.match(rightsChangeProblem(admin, admin, UserRights.CONFIG_ADMIN)!, /can't change your own user rights/);
+  // Saving your own access with your rights unchanged is fine.
+  assert.equal(rightsChangeProblem(admin, admin, UserRights.ADMIN), null);
+
+  for (const role of EVERY_ROLE) {
+    const employee = { id: "x", ...as(role) };
+    assert.match(
+      rightsChangeProblem(employee, gm, UserRights.EMPLOYEE)!,
+      /Administrator access/,
+      `${role} must not change anyone's rights`,
+    );
+    // Least of all their own.
+    assert.notEqual(rightsChangeProblem(employee, employee, UserRights.ADMIN), null);
   }
 });
 
@@ -187,17 +217,6 @@ test("the dashboard reaches store leadership, and stops at shift manager", () =>
   assert.equal(canSeeDashboard(as(Role.STAFF)), false);
 });
 
-test("only an administrator, of either kind, can manage people or stores", () => {
-  for (const role of NOT_ADMIN) {
-    assert.equal(canManageUsers(as(role)), false, `${role} must not manage users`);
-    assert.equal(canManageLocations(as(role)), false, `${role} must not manage stores`);
-  }
-  for (const role of ADMINISTRATORS) {
-    assert.equal(canManageUsers(as(role)), true, `${role} should manage users`);
-    assert.equal(canManageLocations(as(role)), true, `${role} should manage stores`);
-  }
-});
-
 test("assigning work reaches down to shift managers, but not to staff", () => {
   for (const role of EVERY_ROLE.filter((r) => r !== Role.STAFF)) {
     assert.equal(canAssignActions(as(role)), true, `${role} should assign actions`);
@@ -207,8 +226,6 @@ test("assigning work reaches down to shift managers, but not to staff", () => {
 
 test("verifying a resolved action stops at general manager", () => {
   for (const role of [
-    Role.ADMIN,
-    Role.CONFIG_ADMIN,
     Role.PRESIDENT,
     Role.VICE_PRESIDENT,
     Role.DIRECTOR_OF_OPS,
@@ -224,13 +241,16 @@ test("verifying a resolved action stops at general manager", () => {
   assert.equal(canVerifyActions(as(Role.STAFF)), false);
 });
 
-test("leadership is the administrators and the multi-store roles", () => {
+test("leadership by job is the multi-store roles", () => {
   assert.deepEqual(
     EVERY_ROLE.filter((role) => isLeader(as(role))).sort(),
-    ["ADMIN", "CONFIG_ADMIN", "DIRECTOR_OF_OPS", "DISTRICT", "PRESIDENT", "REGIONAL", "VICE_PRESIDENT"],
+    ["DIRECTOR_OF_OPS", "DISTRICT", "PRESIDENT", "REGIONAL", "VICE_PRESIDENT"],
   );
 });
 
-test("the administrators are exactly the two admin roles", () => {
-  assert.deepEqual(EVERY_ROLE.filter((role) => isAdministrator(as(role))).sort(), ["ADMIN", "CONFIG_ADMIN"]);
+test("the administrators are exactly the two admin rights", () => {
+  assert.deepEqual(
+    EVERY_RIGHTS.filter((rights) => isAdministrator({ rights })).sort(),
+    ["ADMIN", "CONFIG_ADMIN"],
+  );
 });

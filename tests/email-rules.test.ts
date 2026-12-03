@@ -33,8 +33,7 @@ const otherGm = person("gm9@pg1.test", Role.GM, [{ level: "LOCATION", locationId
 const director = person("do@pg1.test", Role.DIRECTOR_OF_OPS, [{ level: "DISTRICT", districtId: "d1" }]);
 const vp = person("vp@pg1.test", Role.VICE_PRESIDENT, [{ level: "REGION", regionId: "r1" }]);
 const president = person("pres@pg1.test", Role.PRESIDENT, [{ level: "ORG" }]);
-const admin = person("admin@pg1.test", Role.ADMIN);
-const people = [gm, otherGm, director, vp, president, admin];
+const people = [gm, otherGm, director, vp, president];
 
 test("every trigger in the schema has words for the editor", () => {
   assert.deepEqual(
@@ -54,10 +53,10 @@ test("a person covers a store through any scope that reaches it", () => {
   assert.equal(coversPlace(director, store), true);
   assert.equal(coversPlace(vp, store), true);
   assert.equal(coversPlace(president, store), true);
-  // An administrator holds the whole company by being one, as in access —
-  // a Config Admin too, though they cannot change who is emailed.
-  assert.equal(coversPlace(admin, elsewhere), true);
-  assert.equal(coversPlace(person("config@pg1.test", Role.CONFIG_ADMIN), elsewhere), true);
+  assert.equal(coversPlace(president, elsewhere), true);
+  // A person is not a recipient for a store outside their scopes — whatever
+  // they may configure, administrator rights are not a scope.
+  assert.equal(coversPlace(vp, elsewhere), false);
   // Somebody holding nothing covers nothing.
   assert.equal(coversPlace(person("new@pg1.test", Role.DIRECTOR_OF_OPS), store), false);
 });
