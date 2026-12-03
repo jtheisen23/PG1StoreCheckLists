@@ -2,11 +2,12 @@ import type { Metadata } from "next";
 
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { canManageEmail } from "@/lib/permissions";
 import { appUrl, formatFrom, mailStatus } from "@/lib/email";
 import { REPORT_SEND_UTC_HOUR, TRIGGERS, TRIGGER_ORDER, describeRecipients } from "@/lib/email-rules";
 import { ROLE_LABELS } from "@/lib/role-labels";
 import { relativeTime } from "@/lib/time";
-import { Badge, Card, CardHeader, EmptyState, PageHeader } from "@/components/ui";
+import { Badge, Card, CardHeader, EmptyState, LockGlyph, PageHeader } from "@/components/ui";
 import { ConfirmButton } from "@/components/confirm-button";
 import { deleteEmailRule, disconnectEmail, setEmailRuleEnabled } from "@/server/email-service";
 import {
@@ -36,6 +37,9 @@ function reportTime(timeZone: string): string {
 
 export default async function EmailPage() {
   const user = await requireUser();
+  // A Config Admin reaches the rest of Admin; this section is locked to them.
+  // Nothing below is read for them — not the account, the rules or who was sent what.
+  if (!canManageEmail(user)) return <EmailLocked orgId={user.orgId} />;
 
   const [status, account, rules, templates, deliveries, org] = await Promise.all([
     mailStatus(user.orgId),
@@ -280,6 +284,43 @@ export default async function EmailPage() {
           </Card>
         </div>
       </div>
+    </>
+  );
+}
+
+/** What a Config Admin sees on the Email tab: that it is locked, and who to ask. */
+async function EmailLocked({ orgId }: { orgId: string }) {
+  const admins = await prisma.user.findMany({
+    where: { orgId, role: "ADMIN", active: true },
+    select: { name: true },
+    orderBy: { name: "asc" },
+  });
+
+  return (
+    <>
+      <PageHeader title="Email" />
+      <Card as="section" className="max-w-2xl">
+        <CardHeader
+          title="Email is locked"
+          action={
+            <Badge>
+              <LockGlyph /> Locked
+            </Badge>
+          }
+        />
+        <div className="text-muted flex flex-col gap-2 px-5 py-4 text-[13px]">
+          <p>
+            Only an Administrator can connect the account the app sends from, decide which alerts and
+            reports go out and to whom, or change a checklist&apos;s own list of addresses. Everything
+            else under Admin is yours to change.
+          </p>
+          <p>
+            {admins.length
+              ? `Ask ${admins.length === 1 ? "your Administrator" : "an Administrator"} — ${admins.map((a) => a.name).join(", ")} — if an email needs to change.`
+              : "Ask an Administrator if an email needs to change."}
+          </p>
+        </div>
+      </Card>
     </>
   );
 }

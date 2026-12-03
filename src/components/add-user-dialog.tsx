@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import type { Role } from "@prisma/client";
 
 import { Button } from "@/components/buttons";
 import { NewUserForm, type DirectoryOptions } from "@/components/new-user-form";
@@ -10,7 +11,7 @@ import { NewUserForm, type DirectoryOptions } from "@/components/new-user-form";
  * Lets an administrator add someone without leaving the page they are on.
  * The form is the same one the People screen uses, so the two never drift.
  */
-export function AddUserDialog({ directory }: { directory: DirectoryOptions }) {
+export function AddUserDialog({ directory, roles }: { directory: DirectoryOptions; roles: Role[] }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
   const router = useRouter();
@@ -58,6 +59,7 @@ export function AddUserDialog({ directory }: { directory: DirectoryOptions }) {
         <div className="max-h-[70vh] overflow-y-auto px-5 py-4">
           <NewUserForm
             {...directory}
+            roles={roles}
             chrome="bare"
             onCreated={() => router.refresh()}
           />

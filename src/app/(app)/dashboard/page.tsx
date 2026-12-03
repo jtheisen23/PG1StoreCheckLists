@@ -1,8 +1,15 @@
 import Link from "next/link";
 import type { Metadata } from "next";
+import type { Role } from "@prisma/client";
 
 import { requireUser } from "@/lib/auth";
-import { canManageLocations, canManageUsers, getAccessibleLocationIds } from "@/lib/permissions";
+import {
+  ROLE_LABELS,
+  canManageLocations,
+  canManageUsers,
+  getAccessibleLocationIds,
+  grantableRoles,
+} from "@/lib/permissions";
 import { getDirectoryOptions } from "@/server/directory";
 import { AddUserDialog } from "@/components/add-user-dialog";
 import { getDashboardData } from "@/server/dashboard";
@@ -69,7 +76,9 @@ export default async function DashboardPage({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {directory ? <AddUserDialog directory={directory} /> : null}
+          {directory ? (
+            <AddUserDialog directory={directory} roles={grantableRoles(user, Object.keys(ROLE_LABELS) as Role[])} />
+          ) : null}
           <nav
             className="flex rounded-lg p-0.5"
             style={{ background: "var(--surface-sunken)" }}

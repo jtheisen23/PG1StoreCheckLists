@@ -69,6 +69,19 @@ place leaves a second key to the building lying under the mat.
 - The reset is written to the activity log against that account, so an
   out-of-band password change is visible afterwards rather than silent.
 
+## Two kinds of administrator
+
+- **Administrator** — everything, including **Admin → Email**.
+- **Config Admin** — everything in Admin except Email: stores, checklists,
+  schedules, close rating, sub specs, people and branding. The Email tab shows
+  a padlock, and a checklist's *Email this audit* list is read-only. They also
+  cannot make anyone an Administrator, or change an Administrator's role,
+  stores or password, or deactivate one — any of those would be a way round
+  the lock. They can manage everyone else, other Config Admins included.
+
+Both see every store by holding the role, and a roster import never demotes
+either. The break-glass recovery below is for an Administrator only.
+
 ## Changing someone's role or stores
 
 Admin → People → **Edit role & access** on anyone's row. It opens with their
@@ -79,8 +92,8 @@ the app checks a person's role and stores on every request.
 - **Nobody changes their own role.** Another administrator has to. An
   administrator who demotes themselves by mistake cannot undo it, and if they
   were the only one, the organization would have none left.
-- **An administrator always sees every store**, so choosing that role hides the
-  store list.
+- **An administrator always sees every store** — a Config Admin too — so
+  choosing either role hides the store list.
 - **Changing the role keeps the stores.** Promoting a general manager to
   operator leaves them on the store they run.
 - **A closed store they hold is kept** even though closed stores are not listed,

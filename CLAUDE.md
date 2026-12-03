@@ -16,15 +16,25 @@ npm run typecheck && npm test && npm run build
   under `src/app/api`. Client components exist only where interactivity
   requires them, and are marked `"use client"`.
 - **Role rules are testable.** The pure role predicates live in
-  `src/lib/role-access.ts` — no `server-only`, no Prisma — and
-  `permissions.ts` re-exports them next to the scope checks that do need the
-  database. Keep them there: `tests/role-access.test.ts` asserts that only an
-  ADMIN can manage checklists, people and stores, and walks every role in the
-  schema so a new one cannot slip through on a fallback. A rule nobody can
-  test is a rule nobody notices loosening. `roleChangeProblem` lives there
-  too: nobody changes their own role, so an organization cannot demote its
-  last administrator by accident. Role and stores share one form,
+  `src/lib/role-access.ts` — no `server-only`, and Prisma for types only, so
+  the role picker can use them too — and `permissions.ts` re-exports them
+  next to the scope checks that do need the database. Keep them there:
+  `tests/role-access.test.ts` asserts that only an administrator can manage
+  checklists, people and stores, and walks every role in the schema so a new
+  one cannot slip through on a fallback. A rule nobody can test is a rule
+  nobody notices loosening. `roleChangeProblem` lives there too: nobody
+  changes their own role, so an organization cannot demote its last
+  administrator by accident. Role and stores share one form,
   `components/access-fields.tsx`, for adding a person and editing one.
+- **Two kinds of administrator.** `ADMIN` and `CONFIG_ADMIN` both run the
+  Admin section and see every store by holding the role (`isAdministrator`).
+  A Config Admin finds Email locked — the account, the rules and a
+  checklist's own recipients (`canManageEmail`) — and cannot make anyone an
+  `ADMIN` or change an `ADMIN`'s account (`canGrantRole`,
+  `personChangeProblem`), because either would be a way round the lock. Check
+  those on the server, not just by hiding a control; anywhere that asks "is
+  this an administrator" uses `isAdministrator`, never `role === "ADMIN"`,
+  unless it means Email or authority over another Administrator.
 - **Scoping is not optional.** Any query touching store data must be filtered
   by `getAccessibleLocationIds(user)` (or `assertLocationAccess`). Role alone
   is never sufficient — a user's `UserScope` rows decide what they can see.

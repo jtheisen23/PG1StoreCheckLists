@@ -9,6 +9,7 @@ import { Card, CardHeader } from "@/components/ui";
 import { Button } from "@/components/buttons";
 import { usePreservedForm } from "@/components/preserve-form";
 import { ROLE_LABELS } from "@/lib/role-labels";
+import { isAdministrator } from "@/lib/role-access";
 import type { KnownDomain } from "@/lib/hierarchy-import";
 import { parseRoster, pickRosterSheet } from "@/lib/roster-import";
 import { label as zoneLabel } from "@/lib/store-import";
@@ -30,7 +31,7 @@ export interface ExistingStore {
   active: boolean;
 }
 
-const ROLE_ORDER: Role[] = ["PRESIDENT", "VICE_PRESIDENT", "DIRECTOR_OF_OPS", "REGIONAL", "DISTRICT", "OPERATOR", "GM", "MANAGER", "STAFF", "ADMIN"];
+const ROLE_ORDER: Role[] = ["PRESIDENT", "VICE_PRESIDENT", "DIRECTOR_OF_OPS", "REGIONAL", "DISTRICT", "OPERATOR", "GM", "MANAGER", "STAFF", "ADMIN", "CONFIG_ADMIN"];
 
 function Submit({ stores, people }: { stores: number; people: number }) {
   const { pending } = useFormStatus();
@@ -136,7 +137,7 @@ export function RosterPanel({
   const rosterEmails = new Set(preview?.people.map((p) => p.email) ?? []);
   const rosterCodes = new Set(preview?.stores.map((s) => s.code) ?? []);
   const notOnRoster = people.filter(
-    (p) => p.role !== "ADMIN" && p.email.toLowerCase() !== actorEmail.toLowerCase() && !rosterEmails.has(p.email.toLowerCase()),
+    (p) => !isAdministrator(p) && p.email.toLowerCase() !== actorEmail.toLowerCase() && !rosterEmails.has(p.email.toLowerCase()),
   );
   const storesNotOnRoster = stores.filter((s) => s.active && !rosterCodes.has(s.code));
 
@@ -379,7 +380,7 @@ function Preview({
   const newPeople = preview.people.filter((p) => !known.has(p.email)).length;
   const changes = preview.people.flatMap((p) => {
     const was = known.get(p.email);
-    if (!was || was.role === "ADMIN") return [];
+    if (!was || isAdministrator(was)) return [];
     const lines: string[] = [];
     if (was.role !== p.role) lines.push(`${was.name}: ${ROLE_LABELS[was.role]} → ${ROLE_LABELS[p.role]}`);
     if (!was.active) lines.push(`${was.name}: deactivated → active again`);

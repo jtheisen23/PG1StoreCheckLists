@@ -14,7 +14,8 @@ import { SectionDaysForm } from "./section-days";
 import { describeWeekdays } from "@/lib/weekdays";
 import { BulkAddPanel } from "./bulk-add-panel";
 import { PublishControls } from "./publish-controls";
-import { NotifyForm } from "./notify-form";
+import { NotifyForm, NotifyLocked } from "./notify-form";
+import { canManageEmail } from "@/lib/permissions";
 import { mailStatus } from "@/lib/email";
 
 export const metadata: Metadata = { title: "Edit checklist" };
@@ -164,11 +165,15 @@ export default async function TemplateBuilderPage({
       </div>
 
       <div className="mb-4">
-        <NotifyForm
-          templateId={template.id}
-          recipients={template.notifyEmails}
-          emailReady={(await mailStatus(user.orgId)).driver === "smtp"}
-        />
+        {canManageEmail(user) ? (
+          <NotifyForm
+            templateId={template.id}
+            recipients={template.notifyEmails}
+            emailReady={(await mailStatus(user.orgId)).driver === "smtp"}
+          />
+        ) : (
+          <NotifyLocked recipients={template.notifyEmails} />
+        )}
       </div>
 
       <div className="flex flex-col gap-4">

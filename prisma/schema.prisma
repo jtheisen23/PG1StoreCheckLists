@@ -109,6 +109,7 @@ model Location {
 
 enum Role {
   ADMIN // full org control: templates, users, everything
+  CONFIG_ADMIN // everything in Admin except email; cannot make or change an ADMIN
   PRESIDENT // company leadership: sees everything, configures nothing
   VICE_PRESIDENT // company leadership
   DIRECTOR_OF_OPS // operations leadership across regions
