@@ -15,7 +15,7 @@ All of it is set up in **Admin → Email**, in two steps: connect the Google
 account the app sends from, then add rules for what it sends and to whom.
 Nothing is sent until an account is connected; you can write the rules first.
 
-Only an **Administrator** can. A **Config Admin** sees the Email tab with a
+Only someone with **Administrator** rights can. A **Config Admin** sees the Email tab with a
 padlock and a page saying who to ask, and sees a checklist's own list
 read-only.
 

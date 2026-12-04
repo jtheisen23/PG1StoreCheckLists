@@ -10,6 +10,7 @@ import {
   SubmissionStatus,
   TemplateStatus,
   Daypart,
+  UserRights,
 } from "@prisma/client";
 import { z } from "zod";
 
@@ -17,15 +18,15 @@ import { prisma } from "@/lib/db";
 import { requireUser, hashPassword, verifyPassword, readClaims } from "@/lib/auth";
 import { logActivity } from "@/lib/activity";
 import {
-  canGrantRole,
+  canGrantRights,
   canManageEmail,
   canManageTemplates,
   canManageUsers,
   isAdministrator,
   personChangeProblem,
-  roleChangeProblem,
+  rightsChangeProblem,
 } from "@/lib/permissions";
-import { ROLE_LABELS } from "@/lib/role-labels";
+import { RIGHTS_LABELS, ROLE_LABELS } from "@/lib/role-labels";
 import { parseChecklist } from "@/lib/checklist-import";
 import { parseStores, type Grouping } from "@/lib/store-import";
 import { isValidTimezone } from "@/lib/time";
@@ -1384,10 +1385,22 @@ export async function toggleLocationActive(formData: FormData) {
 
 // --- users ----------------------------------------------------------------
 
+const SCOPE_LEVELS = new Set<string>(Object.values(ScopeLevel));
+const ROLES = new Set<string>(Object.values(Role));
+const RIGHTS = new Set<string>(Object.values(UserRights));
+
+/** "Vice President", or "Vice President with Config Admin rights". */
+function describeRoleAndRights(person: { role: Role; rights: UserRights }): string {
+  return isAdministrator(person)
+    ? `${ROLE_LABELS[person.role]} with ${RIGHTS_LABELS[person.rights]} rights`
+    : ROLE_LABELS[person.role];
+}
+
 const userSchema = z.object({
   name: z.string().min(2).max(120),
   email: z.string().email().max(200),
   role: z.nativeEnum(Role),
+  rights: z.nativeEnum(UserRights),
   password: z.string().min(10).max(200),
 });
 
@@ -1402,6 +1415,7 @@ export async function createUser(
     name: formData.get("name"),
     email: String(formData.get("email") ?? "").trim().toLowerCase(),
     role: formData.get("role"),
+    rights: formData.get("rights") ?? UserRights.EMPLOYEE,
     password: formData.get("password"),
   });
   if (!parsed.success) {
@@ -1413,7 +1427,7 @@ export async function createUser(
     };
   }
 
-  if (!canGrantRole(user, parsed.data.role)) {
+  if (!canGrantRights(user, parsed.data.rights)) {
     return { error: "Only an Administrator can make someone an Administrator." };
   }
 
@@ -1423,10 +1437,11 @@ export async function createUser(
   });
   if (existing) return { error: "Someone already uses that email address." };
 
-  // An administrator sees everything by being one; record it as such.
-  const scopeLevel = isAdministrator(parsed.data)
-    ? ScopeLevel.ORG
-    : (String(formData.get("scopeLevel") ?? "LOCATION") as ScopeLevel);
+  // Which stores they see is their scopes alone, administrators included:
+  // rights decide what someone configures, not whose walks they get.
+  const scopeLevelValue = String(formData.get("scopeLevel") ?? "LOCATION");
+  if (!SCOPE_LEVELS.has(scopeLevelValue)) return { error: "Choose what this person sees." };
+  const scopeLevel = scopeLevelValue as ScopeLevel;
   const scopeIds = formData.getAll("scopeIds").map(String).filter(Boolean);
 
   if (scopeLevel !== ScopeLevel.ORG && !scopeIds.length) {
@@ -1439,6 +1454,7 @@ export async function createUser(
       name: parsed.data.name,
       email: parsed.data.email,
       role: parsed.data.role,
+      rights: parsed.data.rights,
       passwordHash: await hashPassword(parsed.data.password),
       scopes: {
         create:
@@ -1461,15 +1477,12 @@ export async function createUser(
     action: "user.created",
     entityType: "User",
     entityId: created.id,
-    summary: `${user.name} added ${created.name} as ${parsed.data.role}`,
+    summary: `${user.name} added ${created.name} as ${describeRoleAndRights(parsed.data)}`,
   });
 
   revalidatePath("/admin/users");
   return { ok: true, message: `${created.name} can now sign in.` };
 }
-
-const SCOPE_LEVELS = new Set<string>(Object.values(ScopeLevel));
-const ROLES = new Set<string>(Object.values(Role));
 
 /** "the whole organization", "#1001 Chicago Lakeview", "3 stores". */
 function describeAccess(level: ScopeLevel, names: string[]): string {
@@ -1480,7 +1493,7 @@ function describeAccess(level: ScopeLevel, names: string[]): string {
 }
 
 /**
- * Changes someone's role and the stores they see.
+ * Changes someone's role, their user rights and the stores they see.
  *
  * Takes effect on their next page: the session is checked against the
  * database on every request, so nobody has to sign out. Their scopes are
@@ -1499,6 +1512,9 @@ export async function updateUserAccess(
   const roleValue = String(formData.get("role") ?? "");
   if (!ROLES.has(roleValue)) return { error: "Choose a role." };
   const role = roleValue as Role;
+  const rightsValue = String(formData.get("rights") ?? "");
+  if (!RIGHTS.has(rightsValue)) return { error: "Choose their user rights." };
+  const rights = rightsValue as UserRights;
 
   const target = await prisma.user.findFirst({
     where: { id: userId, orgId: user.orgId },
@@ -1506,6 +1522,7 @@ export async function updateUserAccess(
       id: true,
       name: true,
       role: true,
+      rights: true,
       scopes: {
         select: {
           level: true,
@@ -1521,11 +1538,12 @@ export async function updateUserAccess(
   });
   if (!target) return { error: "That person is not in your organization." };
 
-  const problem = roleChangeProblem(user, target, role);
+  // Covers the whole account too: a Config Admin cannot touch an
+  // Administrator's role or stores any more than their rights.
+  const problem = rightsChangeProblem(user, target, rights);
   if (problem) return { error: problem };
 
-  // An administrator sees everything by being one; record it as such.
-  const levelValue = isAdministrator({ role }) ? ScopeLevel.ORG : String(formData.get("scopeLevel") ?? "");
+  const levelValue = String(formData.get("scopeLevel") ?? "");
   if (!SCOPE_LEVELS.has(levelValue)) return { error: "Choose what this person sees." };
   const level = levelValue as ScopeLevel;
   const asked = level === ScopeLevel.ORG
@@ -1567,12 +1585,12 @@ export async function updateUserAccess(
   const before = new Set(target.scopes.map(key));
   const after = new Set(nextScopes.map(key));
   const sameScopes = before.size === after.size && [...after].every((k) => before.has(k));
-  if (role === target.role && sameScopes) {
+  if (role === target.role && rights === target.rights && sameScopes) {
     return { ok: true, message: `Nothing changed for ${target.name}.` };
   }
 
   await prisma.$transaction([
-    prisma.user.update({ where: { id: target.id }, data: { role } }),
+    prisma.user.update({ where: { id: target.id }, data: { role, rights } }),
     prisma.userScope.deleteMany({ where: { userId: target.id } }),
     prisma.userScope.createMany({ data: nextScopes.map((scope) => ({ userId: target.id, ...scope })) }),
   ]);
@@ -1589,25 +1607,34 @@ export async function updateUserAccess(
 
   const changes: string[] = [];
   if (role !== target.role) changes.push(`role ${ROLE_LABELS[target.role]} → ${ROLE_LABELS[role]}`);
+  if (rights !== target.rights) {
+    changes.push(`user rights ${RIGHTS_LABELS[target.rights]} → ${RIGHTS_LABELS[rights]}`);
+  }
   if (!sameScopes) changes.push(`sees ${wasAccess} → ${nowAccess}`);
 
   await logActivity({
     orgId: user.orgId,
     userId: user.id,
-    action: role !== target.role ? "user.role_changed" : "user.access_changed",
+    // Rights first: of the three, it is the one somebody may have to answer for.
+    action:
+      rights !== target.rights
+        ? "user.rights_changed"
+        : role !== target.role
+          ? "user.role_changed"
+          : "user.access_changed",
     entityType: "User",
     entityId: target.id,
     summary: `${user.name} changed ${target.id === user.id ? "their own access" : `${target.name}'s access`}: ${changes.join("; ")}`,
     metadata: {
-      from: { role: target.role, scopes: [...before] },
-      to: { role, scopes: [...after] },
+      from: { role: target.role, rights: target.rights, scopes: [...before] },
+      to: { role, rights, scopes: [...after] },
     },
   });
 
   revalidatePath("/admin/users");
   return {
     ok: true,
-    message: `${target.name} is now ${ROLE_LABELS[role]}, seeing ${nowAccess}. It applies on their next page.`,
+    message: `${target.name} is now ${describeRoleAndRights({ role, rights })}, seeing ${nowAccess}. It applies on their next page.`,
   };
 }
 
@@ -1635,7 +1662,7 @@ export async function resetUserPassword(
 
   const target = await prisma.user.findFirst({
     where: { id: userId, orgId: user.orgId },
-    select: { id: true, name: true, email: true, role: true },
+    select: { id: true, name: true, email: true, rights: true },
   });
   if (!target) return { error: "That person is not in your organization." };
   const problem = personChangeProblem(user, target);
@@ -1744,7 +1771,7 @@ export async function toggleUserActive(formData: FormData) {
 
   const target = await prisma.user.findFirst({
     where: { id: userId, orgId: user.orgId },
-    select: { id: true, active: true, name: true, role: true },
+    select: { id: true, active: true, name: true, rights: true },
   });
   if (!target || personChangeProblem(user, target)) return;
 

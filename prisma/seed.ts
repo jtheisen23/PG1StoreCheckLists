@@ -5,7 +5,7 @@
  *
  *   npm run db:seed
  */
-import { PrismaClient, Daypart, ItemType, Role, ScopeLevel } from "@prisma/client";
+import { PrismaClient, Daypart, ItemType, Role, ScopeLevel, UserRights } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
 import { businessDateKey, zonedTimeToUtc } from "../src/lib/time";
@@ -152,7 +152,8 @@ async function main() {
       orgId: org.id,
       name: "Jordan Theisen",
       email: "admin@pg1.test",
-      role: Role.ADMIN,
+      role: Role.STAFF,
+      rights: UserRights.ADMIN,
       passwordHash,
       scopes: { create: [{ level: ScopeLevel.ORG }] },
     },
@@ -164,7 +165,8 @@ async function main() {
       orgId: org.id,
       name: "Riley Shaw",
       email: "config@pg1.test",
-      role: Role.CONFIG_ADMIN,
+      role: Role.STAFF,
+      rights: UserRights.CONFIG_ADMIN,
       passwordHash,
       scopes: { create: [{ level: ScopeLevel.ORG }] },
     },

@@ -1,4 +1,4 @@
-import type { Role } from "@prisma/client";
+import type { Role, UserRights } from "@prisma/client";
 
 /**
  * Client-safe role names, in seniority order — the order the dropdown when
@@ -6,8 +6,6 @@ import type { Role } from "@prisma/client";
  * re-exports these.
  */
 export const ROLE_LABELS: Record<Role, string> = {
-  ADMIN: "Administrator",
-  CONFIG_ADMIN: "Config Admin",
   PRESIDENT: "President",
   VICE_PRESIDENT: "Vice President",
   DIRECTOR_OF_OPS: "Director of Operations",
@@ -18,3 +16,25 @@ export const ROLE_LABELS: Record<Role, string> = {
   MANAGER: "Shift Manager",
   STAFF: "Team Member",
 };
+
+/** What the User rights dropdown calls each level. */
+export const RIGHTS_LABELS: Record<UserRights, string> = {
+  EMPLOYEE: "Employee",
+  CONFIG_ADMIN: "Config Admin",
+  ADMIN: "Administrator",
+};
+
+/** One line under the dropdown: what the choice gives. */
+export const RIGHTS_DESCRIPTIONS: Record<UserRights, string> = {
+  EMPLOYEE: "No Admin section. What they do in their stores follows their role.",
+  CONFIG_ADMIN:
+    "Can change checklists, schedules, stores and people for the whole company — everything in Admin except Email.",
+  ADMIN: "Can change everything for the whole company, Email included.",
+};
+
+/** "Vice President", or "Vice President · Config Admin" for an administrator. */
+export function roleAndRightsLabel(person: { role: Role; rights: UserRights }): string {
+  return person.rights === "EMPLOYEE"
+    ? ROLE_LABELS[person.role]
+    : `${ROLE_LABELS[person.role]} · ${RIGHTS_LABELS[person.rights]}`;
+}

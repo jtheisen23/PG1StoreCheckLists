@@ -1,6 +1,6 @@
 import { requireUser } from "@/lib/auth";
+import { roleAndRightsLabel } from "@/lib/role-labels";
 import {
-  ROLE_LABELS,
   canManageTemplates,
   canSeeDashboard,
   isLeader,
@@ -64,7 +64,7 @@ export default async function AppLayout({
           {current ? (
             <LocationSwitcher locations={locations} currentId={current.id} />
           ) : null}
-          <UserMenu name={user.name} roleLabel={ROLE_LABELS[user.role]} />
+          <UserMenu name={user.name} roleLabel={roleAndRightsLabel(user)} />
         </div>
       </header>
 

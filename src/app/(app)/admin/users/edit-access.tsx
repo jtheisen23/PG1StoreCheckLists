@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useState, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
-import type { Role, ScopeLevel } from "@prisma/client";
+import type { Role, ScopeLevel, UserRights } from "@prisma/client";
 
 import { Button } from "@/components/buttons";
 import { LockGlyph } from "@/components/ui";
@@ -14,6 +14,7 @@ export interface PersonAccess {
   id: string;
   name: string;
   role: Role;
+  rights: UserRights;
   level: ScopeLevel;
   /** Ids at `level` they hold now. */
   picked: string[];
@@ -33,14 +34,14 @@ function Save() {
 function EditAccessForm({
   person,
   directory,
-  roles,
+  rightsOffered,
   isSelf,
   onSaved,
   onCancel,
 }: {
   person: PersonAccess;
   directory: DirectoryOptions;
-  roles: Role[];
+  rightsOffered: UserRights[];
   isSelf: boolean;
   onSaved: (message: string) => void;
   onCancel: () => void;
@@ -48,7 +49,7 @@ function EditAccessForm({
   const [state, action] = useActionState<FormState, FormData>(updateUserAccess, {});
   const form = usePreservedForm(state);
 
-  // Saved: the row above now shows the new role and stores, so the panel closes.
+  // Saved: the row above now shows the new role, rights and stores, so the panel closes.
   useEffect(() => {
     if (state.ok) onSaved(state.message ?? "Saved.");
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -59,12 +60,13 @@ function EditAccessForm({
       <input type="hidden" name="userId" value={person.id} />
       <AccessFields
         directory={directory}
-        roles={roles}
+        rightsOffered={rightsOffered}
         initialRole={person.role}
+        initialRights={person.rights}
         initialLevel={person.level}
         initialPicked={person.picked}
         followRole={false}
-        roleLocked={isSelf}
+        rightsLocked={isSelf}
         state={state}
       />
 
@@ -108,7 +110,7 @@ function EditAccessForm({
 export function PersonRow({
   person,
   directory,
-  roles,
+  rightsOffered,
   isSelf,
   locked,
   actions,
@@ -116,8 +118,8 @@ export function PersonRow({
 }: {
   person: PersonAccess;
   directory: DirectoryOptions;
-  /** What the viewer may hand out: `grantableRoles` on the server. */
-  roles: Role[];
+  /** What the viewer may hand out: `grantableRights` on the server. */
+  rightsOffered: UserRights[];
   isSelf: boolean;
   /** Why the viewer may not change this account, when they may not. */
   locked?: string | null;
@@ -169,7 +171,7 @@ export function PersonRow({
           <EditAccessForm
             person={person}
             directory={directory}
-            roles={roles}
+            rightsOffered={rightsOffered}
             isSelf={isSelf}
             onSaved={(message) => {
               setOpen(false);

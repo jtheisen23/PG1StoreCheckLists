@@ -291,7 +291,7 @@ export default async function EmailPage() {
 /** What a Config Admin sees on the Email tab: that it is locked, and who to ask. */
 async function EmailLocked({ orgId }: { orgId: string }) {
   const admins = await prisma.user.findMany({
-    where: { orgId, role: "ADMIN", active: true },
+    where: { orgId, rights: "ADMIN", active: true },
     select: { name: true },
     orderBy: { name: "asc" },
   });

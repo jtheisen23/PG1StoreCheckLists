@@ -15,7 +15,7 @@ const SESSION_DAYS = 30;
 
 export type SessionUser = Pick<
   User,
-  "id" | "orgId" | "email" | "name" | "role" | "active"
+  "id" | "orgId" | "email" | "name" | "role" | "rights" | "active"
 >;
 
 export interface SessionClaims {
@@ -112,6 +112,7 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
           email: true,
           name: true,
           role: true,
+          rights: true,
           active: true,
         },
       },

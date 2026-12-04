@@ -71,13 +71,17 @@ region, district and store.
   checklist behind it
 - Sub specs: paste the spec sheet — every sub and size with its spec weight —
   and edit any weight in place
-- People and access: roles plus a scope (whole org, regions, districts or
-  named stores) that decides exactly which stores someone can see and act on.
+- People and access: a role (the person's job), user rights (Employee, Config
+  Admin or Administrator — what they may configure) and a scope (whole org,
+  regions, districts or named stores) that decides exactly which stores
+  someone can see and act on.
   **Add person** sits on the dashboard as well as the People screen, so an
   admin can onboard someone without leaving what they were looking at, and
-  **Edit role & access** on anyone's row changes their role or stores later.
-- **Config Admin**: a second administrator role with all of Admin except
-  Email, which shows locked. A Config Admin cannot make anyone an
+  **Edit role & access** on anyone's row changes their role, rights or stores
+  later.
+- **Config Admin** rights: all of Admin except Email, which shows locked, on
+  top of whatever the person's job is — a Vice President who edits the
+  checklists stays a Vice President. A Config Admin cannot make anyone an
   Administrator or touch an Administrator's account
 - **Email** (Administrators only): connect the company's Google account in the app, then add rules —
   a daily execution report each morning, and alerts when a checklist or a
@@ -138,8 +142,8 @@ account uses the password `checklists2026` (override with `SEED_PASSWORD`).
 
 | Role | Email | Sees |
 |---|---|---|
-| Administrator | `admin@pg1.test` | Everything |
-| Config Admin | `config@pg1.test` | Everything; all of Admin except Email |
+| Administrator (rights) | `admin@pg1.test` | Everything |
+| Config Admin (rights) | `config@pg1.test` | Everything; all of Admin except Email |
 | Regional Director | `rd.midwest@pg1.test` | One region |
 | District Manager | `dm.chicagometro@pg1.test` | One district |
 | General Manager | `gm.1@pg1.test` | One store |
