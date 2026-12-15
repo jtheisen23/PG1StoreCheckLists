@@ -5,7 +5,7 @@ import { Role } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
 import { requireUser, type SessionUser } from "@/lib/auth";
-import { canManageEmail } from "@/lib/permissions";
+import { canManageEmailAccount, canManageEmailRules } from "@/lib/permissions";
 import { logActivity } from "@/lib/activity";
 import {
   formatFrom,
@@ -28,12 +28,22 @@ export interface EmailFormState {
 
 const PAGE = "/admin/email";
 
-async function admin(): Promise<SessionUser | null> {
+/** The sending account: full Administrators only. */
+async function accountAdmin(): Promise<SessionUser | null> {
   const user = await requireUser();
-  return canManageEmail(user) ? user : null;
+  return canManageEmailAccount(user) ? user : null;
+}
+
+/** Who is emailed what: either kind of administrator. */
+async function rulesAdmin(): Promise<SessionUser | null> {
+  const user = await requireUser();
+  return canManageEmailRules(user) ? user : null;
 }
 
 const DENIED: EmailFormState = { error: "Administrator access is required." };
+const ACCOUNT_DENIED: EmailFormState = {
+  error: "Only an Administrator can change the account the app sends email from.",
+};
 
 async function sendTest(user: SessionUser, to: string): Promise<{ sent: boolean; reason?: string }> {
   const [{ orgName, logoUrl, origin }, status] = await Promise.all([emailBrand(), mailStatus(user.orgId)]);
@@ -55,8 +65,8 @@ async function sendTest(user: SessionUser, to: string): Promise<{ sent: boolean;
  * password encrypted and sends the administrator a test.
  */
 export async function connectEmail(_prev: EmailFormState, formData: FormData): Promise<EmailFormState> {
-  const user = await admin();
-  if (!user) return DENIED;
+  const user = await accountAdmin();
+  if (!user) return ACCOUNT_DENIED;
 
   const status = await mailStatus(user.orgId);
   if (status.source === "deployment") {
@@ -105,8 +115,8 @@ export async function connectEmail(_prev: EmailFormState, formData: FormData): P
 
 /** Changes only the name recipients see, without asking for the password again. */
 export async function renameSender(_prev: EmailFormState, formData: FormData): Promise<EmailFormState> {
-  const user = await admin();
-  if (!user) return DENIED;
+  const user = await accountAdmin();
+  if (!user) return ACCOUNT_DENIED;
   const fromName = String(formData.get("fromName") ?? "").trim().slice(0, 80) || null;
   const { count } = await prisma.emailAccount.updateMany({ where: { orgId: user.orgId }, data: { fromName } });
   if (!count) return { error: "Connect an account first." };
@@ -121,7 +131,7 @@ export async function renameSender(_prev: EmailFormState, formData: FormData): P
 }
 
 export async function disconnectEmail(): Promise<void> {
-  const user = await admin();
+  const user = await accountAdmin();
   if (!user) return;
   const account = await prisma.emailAccount.findUnique({ where: { orgId: user.orgId }, select: { address: true } });
   if (!account) return;
@@ -136,8 +146,8 @@ export async function disconnectEmail(): Promise<void> {
 }
 
 export async function sendTestEmail(_prev: EmailFormState, formData: FormData): Promise<EmailFormState> {
-  const user = await admin();
-  if (!user) return DENIED;
+  const user = await accountAdmin();
+  if (!user) return ACCOUNT_DENIED;
 
   const raw = String(formData.get("to") ?? "").trim() || user.email;
   const { emails, invalid } = parseRecipients(raw);
@@ -173,7 +183,7 @@ const ROLES = new Set<string>(Object.values(Role));
 
 /** Creates a rule, or updates it when the form carries an id. */
 export async function saveEmailRule(_prev: EmailFormState, formData: FormData): Promise<EmailFormState> {
-  const user = await admin();
+  const user = await rulesAdmin();
   if (!user) return DENIED;
 
   const id = String(formData.get("id") ?? "") || null;
@@ -237,7 +247,7 @@ export async function saveEmailRule(_prev: EmailFormState, formData: FormData): 
 }
 
 export async function setEmailRuleEnabled(formData: FormData): Promise<void> {
-  const user = await admin();
+  const user = await rulesAdmin();
   if (!user) return;
   const id = String(formData.get("id") ?? "");
   const enabled = formData.get("enabled") === "true";
@@ -260,7 +270,7 @@ export async function setEmailRuleEnabled(formData: FormData): Promise<void> {
  * the delivery log with the rule's id cleared.
  */
 export async function deleteEmailRule(formData: FormData): Promise<void> {
-  const user = await admin();
+  const user = await rulesAdmin();
   if (!user) return;
   const id = String(formData.get("id") ?? "");
   const rule = await prisma.emailRule.findFirst({ where: { id, orgId: user.orgId }, select: { trigger: true } });
@@ -279,7 +289,7 @@ export async function deleteEmailRule(formData: FormData): Promise<void> {
 
 /** Today's report for the whole company, to the administrator only. */
 export async function sendMeSampleReport(_prev: EmailFormState, formData: FormData): Promise<EmailFormState> {
-  const user = await admin();
+  const user = await rulesAdmin();
   if (!user) return DENIED;
   const status = await mailStatus(user.orgId);
   if (status.driver === "off") return { error: "Connect an account first; nothing can be sent yet." };

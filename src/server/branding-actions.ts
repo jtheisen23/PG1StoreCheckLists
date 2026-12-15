@@ -4,7 +4,7 @@ import { revalidatePath, revalidateTag } from "next/cache";
 
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
-import { canManageTemplates } from "@/lib/permissions";
+import { canManageBranding } from "@/lib/permissions";
 import { logActivity } from "@/lib/activity";
 import { storePhoto, deletePhoto } from "@/lib/storage";
 import { readPngSize, sniffImageFormat } from "@/lib/image-signature";
@@ -17,6 +17,8 @@ export interface BrandingState {
 }
 
 const MAX_BYTES = 2 * 1024 * 1024;
+
+const BRANDING_DENIED = "Only an Administrator can change the logo or the company name.";
 
 /** Below this a logo is not artwork, it is an accident. */
 const MIN_EDGE = 32;
@@ -38,14 +40,14 @@ function refresh() {
   revalidatePath("/", "layout");
 }
 
-/** Replaces the organization's logo. Administrators only. */
+/** Replaces the organization's logo. Full Administrators only. */
 export async function uploadLogo(
   _prev: BrandingState,
   formData: FormData,
 ): Promise<BrandingState> {
   const user = await requireUser();
-  if (!canManageTemplates(user)) {
-    return { error: "Administrator access is required." };
+  if (!canManageBranding(user)) {
+    return { error: BRANDING_DENIED };
   }
 
   const file = formData.get("logo");
@@ -123,7 +125,7 @@ export async function uploadLogo(
 /** Returns to the default mark. */
 export async function removeLogo(): Promise<void> {
   const user = await requireUser();
-  if (!canManageTemplates(user)) return;
+  if (!canManageBranding(user)) return;
 
   const org = await prisma.organization.findFirst({
     orderBy: { createdAt: "asc" },
@@ -155,8 +157,8 @@ export async function renameOrganization(
   formData: FormData,
 ): Promise<BrandingState> {
   const user = await requireUser();
-  if (!canManageTemplates(user)) {
-    return { error: "Administrator access is required." };
+  if (!canManageBranding(user)) {
+    return { error: BRANDING_DENIED };
   }
 
   const name = String(formData.get("orgName") ?? "").trim();

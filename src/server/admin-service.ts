@@ -19,7 +19,7 @@ import { requireUser, hashPassword, verifyPassword, readClaims } from "@/lib/aut
 import { logActivity } from "@/lib/activity";
 import {
   canGrantRights,
-  canManageEmail,
+  canManageEmailRules,
   canManageTemplates,
   canManageUsers,
   isAdministrator,
@@ -805,10 +805,9 @@ export async function setChecklistRecipients(
   formData: FormData,
 ): Promise<FormState> {
   const user = await requireAdmin();
-  // Who a checklist emails is an email decision, locked to a Config Admin
-  // like the rules under Admin → Email.
-  if (!canManageEmail(user)) {
-    return { error: "Only an Administrator can change who this checklist emails." };
+  // The same decision as a rule under Admin → Email, so the same gate.
+  if (!canManageEmailRules(user)) {
+    return { error: "Administrator access is required." };
   }
 
   const templateId = String(formData.get("templateId") ?? "");

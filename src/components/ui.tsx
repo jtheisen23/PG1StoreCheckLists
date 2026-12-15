@@ -197,3 +197,15 @@ export function LockGlyph({ className }: { className?: string }) {
     </svg>
   );
 }
+
+/**
+ * On something an administrator can see but only a full Administrator can
+ * change — the sending account and the branding, for a Config Admin.
+ */
+export function AdminOnlyBadge() {
+  return (
+    <Badge>
+      <LockGlyph /> Locked · Administrators only
+    </Badge>
+  );
+}

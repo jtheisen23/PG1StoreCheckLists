@@ -15,9 +15,12 @@ All of it is set up in **Admin → Email**, in two steps: connect the Google
 account the app sends from, then add rules for what it sends and to whom.
 Nothing is sent until an account is connected; you can write the rules first.
 
-Only someone with **Administrator** rights can. A **Config Admin** sees the Email tab with a
-padlock and a page saying who to ask, and sees a checklist's own list
-read-only.
+Either kind of administrator can write the rules and a checklist's own list.
+Connecting, changing, testing or disconnecting the sending account takes
+**Administrator** rights: a **Config Admin** sees the account marked *Locked ·
+Administrators only*, with the names of who to ask. A rule can send any
+store's results to any address on it, so every rule change is in the Activity
+log under the name of whoever made it.
 
 ## 1. Connecting a Google account
 

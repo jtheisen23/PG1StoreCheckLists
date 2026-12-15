@@ -1,15 +1,18 @@
 import type { Metadata } from "next";
 
 import { requireUser } from "@/lib/auth";
+import { prisma } from "@/lib/db";
+import { canManageBranding } from "@/lib/permissions";
 import { getBranding, getLogoPathname } from "@/server/branding";
-import { Card, CardHeader, PageHeader } from "@/components/ui";
+import { AdminOnlyBadge, Card, CardHeader, PageHeader } from "@/components/ui";
 import { BrandingForms } from "./branding-forms";
 
 export const metadata: Metadata = { title: "Branding" };
 export const dynamic = "force-dynamic";
 
 export default async function BrandingPage() {
-  await requireUser();
+  const user = await requireUser();
+  const editable = canManageBranding(user);
   const { orgName, logoUrl, isWordmark } = await getBranding();
   // A logo ships with the app, so "no logo" and "the default logo" are not the
   // same thing — only an uploaded one can be removed.
@@ -23,12 +26,20 @@ export default async function BrandingPage() {
       />
 
       <div className="grid gap-4 lg:grid-cols-[22rem_1fr]">
-        <BrandingForms orgName={orgName} logoUrl={logoUrl} uploaded={uploaded} />
+        {editable ? (
+          <BrandingForms orgName={orgName} logoUrl={logoUrl} uploaded={uploaded} />
+        ) : (
+          <BrandingLocked orgId={user.orgId} orgName={orgName} logoUrl={logoUrl} />
+        )}
 
         <Card className="h-fit">
           <CardHeader
             title="Where it appears"
-            subtitle="Every one of these updates as soon as you save."
+            subtitle={
+              editable
+                ? "Every one of these updates as soon as you save."
+                : "Every one of these updates as soon as an Administrator saves."
+            }
           />
           <div className="px-5 py-4">
             <div
@@ -85,5 +96,61 @@ export default async function BrandingPage() {
         </Card>
       </div>
     </>
+  );
+}
+
+/**
+ * The logo and name as a Config Admin sees them: what they are now, that they
+ * are locked, and who can change them.
+ */
+async function BrandingLocked({
+  orgId,
+  orgName,
+  logoUrl,
+}: {
+  orgId: string;
+  orgName: string;
+  logoUrl: string | null;
+}) {
+  const administrators = await prisma.user.findMany({
+    where: { orgId, rights: "ADMIN", active: true },
+    select: { name: true },
+    orderBy: { name: "asc" },
+  });
+  const ask = administrators.length ? ` — ${administrators.map((a) => a.name).join(", ")}` : "";
+
+  return (
+    <div className="flex flex-col gap-4">
+      <Card as="section">
+        <CardHeader title="Logo" action={<AdminOnlyBadge />} />
+        <div className="flex flex-col gap-3 px-5 py-4">
+          <div className="flex h-24 items-center justify-center rounded-lg border" style={{ background: "var(--surface)" }}>
+            {logoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={logoUrl} alt="Current logo" className="max-h-16 max-w-[80%] object-contain" />
+            ) : (
+              <span className="text-faint text-[13px]">No logo yet</span>
+            )}
+          </div>
+        </div>
+      </Card>
+
+      <Card as="section">
+        <CardHeader title="Organization name" action={<AdminOnlyBadge />} />
+        <div className="flex flex-col gap-3 px-5 py-4">
+          <input
+            value={orgName}
+            disabled
+            readOnly
+            aria-label="Organization name"
+            className="h-10 w-full rounded-lg border bg-[var(--field)] px-2.5 text-[13px] opacity-70"
+          />
+        </div>
+      </Card>
+
+      <p className="text-muted text-[12px]">
+        Only an Administrator can change the logo or the company name{ask}.
+      </p>
+    </div>
   );
 }

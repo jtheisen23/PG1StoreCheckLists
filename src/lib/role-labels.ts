@@ -28,8 +28,8 @@ export const RIGHTS_LABELS: Record<UserRights, string> = {
 export const RIGHTS_DESCRIPTIONS: Record<UserRights, string> = {
   EMPLOYEE: "No Admin section. What they do in their stores follows their role.",
   CONFIG_ADMIN:
-    "Can change checklists, schedules, stores and people for the whole company — everything in Admin except Email.",
-  ADMIN: "Can change everything for the whole company, Email included.",
+    "Can change checklists, schedules, stores, people and email alerts for the whole company — everything in Admin except the sending account and branding.",
+  ADMIN: "Can change everything for the whole company, the sending account and branding included.",
 };
 
 /** "Vice President", or "Vice President · Config Admin" for an administrator. */
