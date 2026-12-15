@@ -101,13 +101,13 @@ their job, but only for the stores they see.
 A roster import sets roles and stores from the sheet and never changes anyone's
 user rights. The break-glass recovery below is for an Administrator only.
 
-## Changing someone's role, rights or stores
+## Changing someone's email, role, rights or stores
 
 Admin → People → **Edit role & access** on anyone's row. It opens with their
-role, their user rights and the stores, districts or regions they see already
-ticked; change any of them and save. It applies on their next page — nobody is
-signed out, because the app checks a person's role, rights and stores on every
-request.
+email address, role, user rights and the stores, districts or regions they see
+already ticked; change any of them and save. It applies on their next page —
+nobody is signed out, because the app checks a person's role, rights and stores
+on every request.
 
 - **Nobody changes their own user rights.** Another administrator has to. An
   administrator who removes their own rights by mistake cannot undo it, and if
@@ -121,12 +121,18 @@ request.
   operator leaves them on the store they run.
 - **A closed store they hold is kept** even though closed stores are not listed,
   so it is theirs again if it reopens.
-- **The roster wins on its next import.** A roster import replaces the stores of
-  everyone it names, so a change made here to somebody on the roster lasts
-  until the roster is imported again. Change the roster too.
+- **A new email address is their new sign-in.** Their password stays the same,
+  and an address somebody else already uses is refused. Tell them, because
+  they sign in with the new one from then on.
+- **The roster wins on its next import.** A roster import finds people by email
+  and replaces the stores of everyone it names, so a change made here to
+  somebody on the roster lasts until the roster is imported again. Change the
+  roster too — above all an email address, or the next import adds them again
+  as a new person under the old one.
 
 Every change is in the activity log under People & sign-ins
-(`user.rights_changed`, `user.role_changed`, `user.access_changed`), saying
+(`user.rights_changed`, `user.role_changed`, `user.email_changed`,
+`user.access_changed`), saying
 what it was before and after.
 
 ## What does not exist yet

@@ -1520,6 +1520,7 @@ export async function updateUserAccess(
     select: {
       id: true,
       name: true,
+      email: true,
       role: true,
       rights: true,
       scopes: {
@@ -1541,6 +1542,19 @@ export async function updateUserAccess(
   // Administrator's role or stores any more than their rights.
   const problem = rightsChangeProblem(user, target, rights);
   if (problem) return { error: problem };
+
+  // The address they sign in with. A form from before the field existed sends
+  // none, which leaves it as it is.
+  const emailValue = formData.get("email");
+  const email = emailValue === null ? target.email : String(emailValue).trim().toLowerCase();
+  if (!z.string().email().max(200).safeParse(email).success) {
+    return { error: `"${email}" is not a complete email address.` };
+  }
+  const emailChanged = email !== target.email.toLowerCase();
+  if (emailChanged) {
+    const taken = await prisma.user.findUnique({ where: { email }, select: { id: true } });
+    if (taken && taken.id !== target.id) return { error: "Someone already uses that email address." };
+  }
 
   const levelValue = String(formData.get("scopeLevel") ?? "");
   if (!SCOPE_LEVELS.has(levelValue)) return { error: "Choose what this person sees." };
@@ -1584,15 +1598,23 @@ export async function updateUserAccess(
   const before = new Set(target.scopes.map(key));
   const after = new Set(nextScopes.map(key));
   const sameScopes = before.size === after.size && [...after].every((k) => before.has(k));
-  if (role === target.role && rights === target.rights && sameScopes) {
+  if (role === target.role && rights === target.rights && sameScopes && !emailChanged) {
     return { ok: true, message: `Nothing changed for ${target.name}.` };
   }
 
-  await prisma.$transaction([
-    prisma.user.update({ where: { id: target.id }, data: { role, rights } }),
-    prisma.userScope.deleteMany({ where: { userId: target.id } }),
-    prisma.userScope.createMany({ data: nextScopes.map((scope) => ({ userId: target.id, ...scope })) }),
-  ]);
+  try {
+    await prisma.$transaction([
+      prisma.user.update({ where: { id: target.id }, data: { role, rights, email } }),
+      prisma.userScope.deleteMany({ where: { userId: target.id } }),
+      prisma.userScope.createMany({ data: nextScopes.map((scope) => ({ userId: target.id, ...scope })) }),
+    ]);
+  } catch (error) {
+    // Somebody took the address between the check above and the save.
+    if (typeof error === "object" && error !== null && "code" in error && error.code === "P2002") {
+      return { error: "Someone already uses that email address." };
+    }
+    throw error;
+  }
 
   // What they saw before, for the log — mixed levels are named by count.
   const beforeLevel = target.scopes.some((s) => s.level === ScopeLevel.ORG)
@@ -1605,6 +1627,7 @@ export async function updateUserAccess(
   const nowAccess = describeAccess(level, found.map((f) => f.name));
 
   const changes: string[] = [];
+  if (emailChanged) changes.push(`email ${target.email} → ${email}`);
   if (role !== target.role) changes.push(`role ${ROLE_LABELS[target.role]} → ${ROLE_LABELS[role]}`);
   if (rights !== target.rights) {
     changes.push(`user rights ${RIGHTS_LABELS[target.rights]} → ${RIGHTS_LABELS[rights]}`);
@@ -1620,20 +1643,26 @@ export async function updateUserAccess(
         ? "user.rights_changed"
         : role !== target.role
           ? "user.role_changed"
-          : "user.access_changed",
+          : emailChanged && sameScopes
+            ? "user.email_changed"
+            : "user.access_changed",
     entityType: "User",
     entityId: target.id,
     summary: `${user.name} changed ${target.id === user.id ? "their own access" : `${target.name}'s access`}: ${changes.join("; ")}`,
     metadata: {
-      from: { role: target.role, rights: target.rights, scopes: [...before] },
-      to: { role, rights, scopes: [...after] },
+      from: { email: target.email, role: target.role, rights: target.rights, scopes: [...before] },
+      to: { email, role, rights, scopes: [...after] },
     },
   });
 
   revalidatePath("/admin/users");
+  const signIn = emailChanged
+    ? `${target.id === user.id ? "You sign" : `${target.name} signs`} in with ${email} from now on.`
+    : "";
+  if (role === target.role && rights === target.rights && sameScopes) return { ok: true, message: signIn };
   return {
     ok: true,
-    message: `${target.name} is now ${describeRoleAndRights({ role, rights })}, seeing ${nowAccess}. It applies on their next page.`,
+    message: `${target.name} is now ${describeRoleAndRights({ role, rights })}, seeing ${nowAccess}. It applies on their next page.${signIn ? ` ${signIn}` : ""}`,
   };
 }
 

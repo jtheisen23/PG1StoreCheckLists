@@ -13,6 +13,8 @@ import { updateUserAccess, type FormState } from "@/server/admin-service";
 export interface PersonAccess {
   id: string;
   name: string;
+  /** What they sign in with, and where their email goes. */
+  email: string;
   role: Role;
   rights: UserRights;
   level: ScopeLevel;
@@ -58,6 +60,21 @@ function EditAccessForm({
   return (
     <form {...form.props} action={action} className="flex flex-col gap-3.5">
       <input type="hidden" name="userId" value={person.id} />
+      <label className="flex flex-col gap-1.5">
+        <span className="text-[13px] font-medium">Email</span>
+        <input
+          name="email"
+          type="email"
+          required
+          defaultValue={person.email}
+          autoComplete="off"
+          spellCheck={false}
+          className="h-10 w-full rounded-lg border bg-[var(--field)] px-2.5 text-[13px] outline-none focus:border-[var(--color-brand-500)]"
+        />
+        <span className="text-faint text-[12px]">
+          What they sign in with, and where their email goes.
+        </span>
+      </label>
       <AccessFields
         directory={directory}
         rightsOffered={rightsOffered}
@@ -77,8 +94,9 @@ function EditAccessForm({
         </p>
       ) : null}
       <p className="text-faint text-[12px]">
-        A roster import replaces the stores of everyone it names, so if {person.name} is on the
-        roster, change it there too or the next import will put it back.
+        A roster import finds people by email and replaces the stores of everyone it names. If{" "}
+        {person.name} is on the roster, make the same change there too, or the next import will put
+        their stores back, or add them again under their old address.
       </p>
 
       {state.error ? (

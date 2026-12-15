@@ -77,7 +77,7 @@ region, district and store.
   someone can see and act on.
   **Add person** sits on the dashboard as well as the People screen, so an
   admin can onboard someone without leaving what they were looking at, and
-  **Edit role & access** on anyone's row changes their role, rights or stores
+  **Edit role & access** on anyone's row changes their email, role, rights or stores
   later.
 - **Config Admin** rights: all of Admin, email alerts included, except the
   sending account and the branding, which show *Locked · Administrators only*, on
