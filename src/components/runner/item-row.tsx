@@ -3,7 +3,7 @@
 import { useState } from "react";
 
 import { cn } from "@/lib/cn";
-import { evaluateAnswer } from "@/lib/scoring";
+import { evaluateAnswer, passFailWords } from "@/lib/scoring";
 import type { RunnerItem, RunnerSubSpec } from "@/lib/runner-types";
 import type { OfflineAnswer } from "@/lib/offline/types";
 import { weighSub, weighingComplete } from "@/lib/sub-weight";
@@ -404,18 +404,18 @@ function PassFail({
   // Audit checklists are written as questions — "Is the open sign on?" is
   // answered yes or no, not passed or failed. The wording follows the item so
   // the buttons read as an answer to what was actually asked.
-  const asked = item.label.trim().endsWith("?");
+  const words = passFailWords(item.label);
   return (
     <div className="grid shrink-0 grid-cols-2 gap-2 sm:w-52">
       <ToggleButton
-        label={asked ? "Yes" : "Pass"}
+        label={words.pass}
         mark="✓"
         tone="pass"
         active={answer.boolValue === true}
         onClick={() => update({ boolValue: answer.boolValue === true ? null : true })}
       />
       <ToggleButton
-        label={asked ? "No" : "Fail"}
+        label={words.fail}
         mark="✕"
         tone="fail"
         active={answer.boolValue === false}

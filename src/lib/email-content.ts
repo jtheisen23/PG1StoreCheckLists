@@ -5,6 +5,10 @@
  * test should not need an SMTP server to check it.
  */
 
+import type { ItemType } from "@prisma/client";
+
+import { formatAnswer, passFailWords } from "./scoring";
+
 export interface FailedItem {
   section: string;
   label: string;
@@ -15,13 +19,40 @@ export interface FailedItem {
   critical: boolean;
 }
 
+/** A photo in an email: a public URL, or "cid:…" for one carried inside it. */
+export interface SnapshotPhoto {
+  src: string;
+  alt: string;
+}
+
+/** How an answer reads: a quiet pass, a failure, something entered, N/A. */
+export type AnswerTone = "pass" | "fail" | "value" | "na" | "none";
+
+export interface SnapshotItem {
+  label: string;
+  answer: string;
+  tone: AnswerTone;
+  critical: boolean;
+  note: string | null;
+  photos: SnapshotPhoto[];
+}
+
+export interface SnapshotSection {
+  title: string;
+  items: SnapshotItem[];
+}
+
 export interface SubmissionEmailInput {
   orgName: string;
+  /** Absolute URL of the organization's logo, drawn at the top. */
+  logoUrl?: string | null;
   checklistName: string;
   storeCode: string;
   storeName: string;
   /** The store's own date, already formatted — never the server's. */
   localDate: string;
+  /** When it was submitted, on the store's clock: "December 1, 2026 6:10 PM (EST)". */
+  submittedAt?: string | null;
   submittedBy: string;
   score: number | null;
   passed: boolean;
@@ -29,6 +60,15 @@ export interface SubmissionEmailInput {
   itemsFailed: number;
   itemsTotal: number;
   failures: FailedItem[];
+  /**
+   * The whole walk, section by section — the snapshot. Without it the email
+   * lists only what failed.
+   */
+  sections?: SnapshotSection[];
+  /** The walk's closing notes. */
+  notes?: string | null;
+  /** Photos too many to carry in one email, left for the app. */
+  photosLeftOut?: number;
   /** Absolute link to the submission, or null when no public URL is set. */
   url: string | null;
 }
@@ -47,13 +87,21 @@ function escapeHtml(value: string): string {
     .replace(/"/g, "&quot;");
 }
 
+/** Escaped, with the line breaks someone typed kept as line breaks. */
+function multiline(value: string): string {
+  return escapeHtml(value).replace(/\r?\n/g, "<br>");
+}
+
 const PALETTE = {
   ink: "#12161f",
   muted: "#5b6472",
+  quiet: "#8a929e",
   line: "#e3e6ec",
+  rule: "#3a414c",
   fail: "#c02b2b",
   pass: "#1c7a4a",
   surface: "#f6f7f9",
+  link: "#1a6fd6",
 };
 
 /** "94.12%" / "no score" */
@@ -76,26 +124,151 @@ export function submissionSubject(input: SubmissionEmailInput): string {
   return `${head}${input.checklistName} — ${where} — ${formatScore(input.score)}`;
 }
 
+// --- the snapshot: one walk, every answer --------------------------------------
+
+/** One answered item, as read back from the database. */
+export interface SnapshotRow {
+  sectionTitle: string;
+  sectionPosition: number;
+  position: number;
+  label: string;
+  type: ItemType;
+  unit: string | null;
+  critical: boolean;
+  passed: boolean | null;
+  naFlag: boolean;
+  boolValue: boolean | null;
+  numericValue: number | null;
+  value: string | null;
+  selected: string[];
+  note: string | null;
+  photos: SnapshotPhoto[];
+}
+
+function snapshotItem(row: SnapshotRow): SnapshotItem {
+  const base = {
+    label: row.label,
+    critical: row.critical,
+    note: row.note?.trim() || null,
+    photos: row.photos,
+  };
+  if (row.naFlag) return { ...base, answer: "N/A", tone: "na" };
+
+  if (row.type === "PASS_FAIL" || row.type === "CHECKBOX") {
+    if (row.boolValue === null) return { ...base, answer: "—", tone: "none" };
+    const words = row.type === "PASS_FAIL" ? passFailWords(row.label) : { pass: "Done", fail: "Not done" };
+    const ok = row.passed ?? row.boolValue;
+    return { ...base, answer: row.boolValue ? words.pass : words.fail, tone: ok ? "pass" : "fail" };
+  }
+  // A photo item's answer is the photo, drawn beneath it.
+  if (row.type === "PHOTO") return { ...base, answer: "", tone: "none" };
+
+  const answer = formatAnswer(
+    { id: "", type: row.type, unit: row.unit },
+    {
+      itemId: "",
+      boolValue: row.boolValue,
+      numericValue: row.numericValue,
+      value: row.value,
+      selected: row.selected,
+      naFlag: row.naFlag,
+    },
+  );
+  const tone: AnswerTone = row.passed === false ? "fail" : answer === "—" ? "none" : "value";
+  return { ...base, answer, tone };
+}
+
+/** The walk back in the order it was walked: section by section, item by item. */
+export function snapshotSections(rows: SnapshotRow[]): SnapshotSection[] {
+  const ordered = [...rows].sort(
+    (a, b) => a.sectionPosition - b.sectionPosition || a.position - b.position,
+  );
+  const sections: SnapshotSection[] = [];
+  let current: number | null = null;
+  for (const row of ordered) {
+    if (row.sectionPosition !== current || !sections.length) {
+      sections.push({ title: row.sectionTitle, items: [] });
+      current = row.sectionPosition;
+    }
+    sections[sections.length - 1].items.push(snapshotItem(row));
+  }
+  return sections;
+}
+
+// --- the frame every email shares ------------------------------------------------
+
+/**
+ * The organization's logo on top, white cards on a light page, and a quiet
+ * footer — the layout teams knew from the system this replaces. Tables and
+ * inline styles only: that is what every mail client draws the same way.
+ */
+function frame(input: { orgName: string; logoUrl?: string | null }, cards: string[]): string {
+  const logo = input.logoUrl
+    ? `<tr><td align="center" style="padding:4px 0 18px"><img src="${escapeHtml(input.logoUrl)}" alt="${escapeHtml(input.orgName)}" height="48" style="height:48px;max-width:260px;width:auto;border:0;display:block"></td></tr>`
+    : "";
+  return `<!doctype html>
+<html><body style="margin:0;background:${PALETTE.surface};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:${PALETTE.ink}">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${PALETTE.surface};padding:24px 10px"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px">
+${logo}
+${cards.map((card) => `<tr><td style="padding:0 0 14px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#fff;border:1px solid ${PALETTE.line};border-radius:10px"><tr><td style="padding:20px 22px">${card}</td></tr></table></td></tr>`).join("\n")}
+<tr><td align="center" style="padding:6px 0 0;font-size:12px;color:${PALETTE.muted}">Sent by ${escapeHtml(input.orgName)} Checklists. An administrator chooses who gets these under Admin → Email.</td></tr>
+</table>
+</td></tr></table>
+</body></html>`;
+}
+
+const ANSWER_STYLE: Record<AnswerTone, string> = {
+  pass: `color:${PALETTE.quiet};font-weight:600`,
+  fail: `color:${PALETTE.fail};font-weight:700`,
+  value: `color:${PALETTE.ink};font-weight:700`,
+  na: `color:${PALETTE.quiet};font-weight:600`,
+  none: "",
+};
+
+const CRITICAL_TAG = `<span style="background:${PALETTE.fail};color:#fff;font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px;margin-left:6px">CRITICAL</span>`;
+
+/** Photos two to a row, as the old reports laid them out. */
+function photoGrid(photos: SnapshotPhoto[]): string {
+  const rows: string[] = [];
+  for (let i = 0; i < photos.length; i += 2) {
+    const cell = (photo?: SnapshotPhoto) =>
+      `<td width="50%" valign="top" style="padding:6px 8px 6px 0">${
+        photo
+          ? `<img src="${escapeHtml(photo.src)}" alt="${escapeHtml(photo.alt)}" width="260" style="width:100%;max-width:260px;height:auto;border-radius:6px;display:block">`
+          : ""
+      }</td>`;
+    rows.push(`<tr>${cell(photos[i])}${cell(photos[i + 1])}</tr>`);
+  }
+  return `<tr><td colspan="2" style="padding:0 0 10px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows.join("")}</table></td></tr>`;
+}
+
+function detailRow(label: string, answerHtml: string, style: string): string {
+  return `<tr><td valign="top" style="padding:11px 12px 11px 0;font-size:14px;width:58%">${label}</td><td valign="top" style="padding:11px 0;font-size:14px;${style}">${answerHtml}</td></tr>`;
+}
+
+function verdictOf(input: SubmissionEmailInput): { word: string; mark: string; colour: string } {
+  if (input.criticalFailure) return { word: "Critical failure", mark: "✕", colour: PALETTE.fail };
+  if (!input.passed) return { word: "Did not pass", mark: "✕", colour: PALETTE.fail };
+  return { word: "Passed", mark: "✓", colour: PALETTE.pass };
+}
+
 export function buildSubmissionEmail(input: SubmissionEmailInput): BuiltEmail {
   const subject = submissionSubject(input);
-  const verdict = input.criticalFailure
-    ? "Critical failure"
-    : input.passed
-      ? "Passed"
-      : "Did not pass";
+  const verdict = verdictOf(input);
+  const where = `#${input.storeCode} ${input.storeName}`;
+  const when = input.submittedAt ?? input.localDate;
+  const sections = input.sections ?? [];
 
+  // --- text ---------------------------------------------------------------
   const lines: string[] = [
-    `${input.checklistName}`,
-    `${input.storeName} (#${input.storeCode})`,
-    `${input.localDate} · completed by ${input.submittedBy}`,
+    input.checklistName,
+    where,
+    `Submitted ${when} by ${input.submittedBy}`,
     "",
-    `${verdict} — ${formatScore(input.score)} (${input.itemsFailed} of ${input.itemsTotal} checks failed)`,
+    `Final score: ${formatScore(input.score)} — ${verdict.word} (${input.itemsFailed} of ${input.itemsTotal} checks failed)`,
   ];
-
-  if (input.criticalFailure) {
-    lines.push("", "A critical item failed. This needs attention now.");
-  }
-
+  if (input.criticalFailure) lines.push("", "A critical item failed. This needs attention now.");
   if (input.failures.length) {
     lines.push("", "What failed:");
     for (const failure of input.failures) {
@@ -104,91 +277,96 @@ export function buildSubmissionEmail(input: SubmissionEmailInput): BuiltEmail {
       lines.push(`  · ${failure.section} — ${failure.label}${mark}${reading}`);
       if (failure.note) lines.push(`      "${failure.note}"`);
     }
-    lines.push(
-      "",
-      `Each of these has been raised as a corrective action to be closed out.`,
-    );
+    lines.push("", "Each of these has been raised as a corrective action to be closed out.");
   } else {
     lines.push("", "Nothing failed.");
   }
-
+  for (const section of sections) {
+    lines.push("", section.title.toUpperCase());
+    for (const item of section.items) {
+      const answer = item.answer || (item.photos.length ? `${item.photos.length} photo${item.photos.length === 1 ? "" : "s"}` : "");
+      lines.push(`  ${item.label}${answer ? ` — ${item.tone === "fail" ? "✕ " : ""}${answer}` : ""}`);
+      if (item.note) lines.push(`      "${item.note}"`);
+    }
+  }
+  if (input.notes?.trim()) lines.push("", "NOTES", `  ${input.notes.trim()}`);
+  if (input.photosLeftOut) lines.push("", `${input.photosLeftOut} more photos are in the app.`);
   if (input.url) lines.push("", `See the full submission: ${input.url}`);
   lines.push("", `Sent by ${input.orgName} Checklists.`);
   const text = lines.join("\n");
 
-  const verdictColour = input.criticalFailure || !input.passed ? PALETTE.fail : PALETTE.pass;
+  // --- html: the header card ------------------------------------------------
+  const header = `
+    <p style="font-size:24px;font-weight:600;margin:0 0 14px;color:${PALETTE.ink}">${escapeHtml(input.checklistName)}</p>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+      <td valign="top" width="50%" style="font-size:14px;color:${PALETTE.muted};padding-right:12px">${escapeHtml(where)}</td>
+      <td valign="top" width="50%"><div style="font-size:15px;font-weight:700">${escapeHtml(input.submittedBy)}</div><div style="font-size:14px;color:${PALETTE.muted}">Submitted ${escapeHtml(when)}</div></td>
+    </tr></table>
+    ${
+      input.criticalFailure
+        ? `<p style="background:#fdecec;color:${PALETTE.fail};font-size:13px;font-weight:600;padding:10px 12px;border-radius:8px;margin:16px 0 0">✕ A critical item failed. This needs attention now.</p>`
+        : ""
+    }`;
 
-  const failureRows = input.failures
-    .map((failure) => {
-      const reading = failure.reading
-        ? `<div style="color:${PALETTE.fail};font-size:13px;margin-top:2px">Recorded ${escapeHtml(failure.reading)}</div>`
-        : "";
-      const note = failure.note
-        ? `<div style="color:${PALETTE.muted};font-size:13px;margin-top:2px">“${escapeHtml(failure.note)}”</div>`
-        : "";
-      const flag = failure.critical
-        ? `<span style="background:${PALETTE.fail};color:#fff;font-size:11px;font-weight:700;padding:2px 6px;border-radius:4px;margin-left:6px">CRITICAL</span>`
-        : "";
-      return `<tr><td style="padding:10px 0;border-bottom:1px solid ${PALETTE.line}">
-        <div style="color:${PALETTE.muted};font-size:12px">${escapeHtml(failure.section)}</div>
-        <div style="font-size:14px;font-weight:600;color:${PALETTE.ink}">${escapeHtml(failure.label)}${flag}</div>
-        ${reading}${note}
-      </td></tr>`;
-    })
-    .join("");
+  // --- what needs attention, before the whole walk --------------------------
+  const attention = input.failures.length
+    ? `<p style="font-size:16px;font-weight:700;margin:0 0 4px;color:${PALETTE.fail}">✕ Needs attention — ${input.failures.length} ${input.failures.length === 1 ? "item" : "items"}</p>
+       <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${input.failures
+         .map(
+           (failure) => `<tr><td style="padding:10px 0;border-bottom:1px solid ${PALETTE.line}">
+             <div style="color:${PALETTE.muted};font-size:12px">${escapeHtml(failure.section)}</div>
+             <div style="font-size:14px;font-weight:600">${escapeHtml(failure.label)}${failure.critical ? CRITICAL_TAG : ""}</div>
+             ${failure.reading ? `<div style="color:${PALETTE.fail};font-size:13px;margin-top:2px">Recorded ${escapeHtml(failure.reading)}</div>` : ""}
+             ${failure.note ? `<div style="color:${PALETTE.muted};font-size:13px;margin-top:2px">“${multiline(failure.note)}”</div>` : ""}
+           </td></tr>`,
+         )
+         .join("")}</table>
+       <p style="font-size:13px;color:${PALETTE.muted};margin:12px 0 0">Each of these has been raised as a corrective action to be closed out.</p>`
+    : null;
 
-  const failureBlock = input.failures.length
-    ? `<p style="font-size:13px;font-weight:700;color:${PALETTE.ink};margin:22px 0 4px">What failed</p>
-       <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${failureRows}</table>
-       <p style="font-size:13px;color:${PALETTE.muted};margin:14px 0 0">
-         Each of these has been raised as a corrective action to be closed out.
-       </p>`
-    : `<p style="font-size:14px;color:${PALETTE.pass};margin:22px 0 0">Nothing failed.</p>`;
-
-  const criticalBanner = input.criticalFailure
-    ? `<p style="background:#fdecec;color:${PALETTE.fail};font-size:13px;font-weight:600;padding:10px 12px;border-radius:8px;margin:0 0 18px">
-         A critical item failed. This needs attention now.
-       </p>`
-    : "";
-
+  // --- submission details: the snapshot itself -------------------------------
   const link = input.url
-    ? `<p style="margin:24px 0 0">
-         <a href="${escapeHtml(input.url)}" style="background:#2a3ad6;color:#fff;text-decoration:none;font-size:14px;font-weight:600;padding:10px 16px;border-radius:8px;display:inline-block">See the full submission</a>
-       </p>`
+    ? ` <a href="${escapeHtml(input.url)}" style="font-size:15px;font-weight:600;color:${PALETTE.link};text-decoration:none">View in the app</a>`
     : "";
+  const rows: string[] = [
+    detailRow("Store", escapeHtml(where), ANSWER_STYLE.value),
+    detailRow(
+      "Final Score",
+      `${escapeHtml(formatScore(input.score))} <span style="color:${verdict.colour};font-weight:600">· ${verdict.mark} ${escapeHtml(verdict.word)}</span>`,
+      ANSWER_STYLE.value,
+    ),
+  ];
+  if (!sections.length && !input.failures.length) {
+    rows.push(`<tr><td colspan="2" style="padding:11px 0;font-size:14px;color:${PALETTE.pass}">✓ Nothing failed.</td></tr>`);
+  }
+  for (const section of sections) {
+    rows.push(
+      `<tr><td colspan="2" style="padding:22px 0 10px;border-bottom:1px solid ${PALETTE.rule};font-size:13px;font-weight:700;text-transform:uppercase">${escapeHtml(section.title)}</td></tr>`,
+    );
+    for (const item of section.items) {
+      const label = `${escapeHtml(item.label)}${item.critical ? CRITICAL_TAG : ""}${
+        item.note ? `<div style="color:${PALETTE.muted};font-size:13px;margin-top:3px">“${multiline(item.note)}”</div>` : ""
+      }`;
+      const answer = item.answer ? `${item.tone === "fail" ? "✕ " : ""}${multiline(item.answer)}` : "";
+      rows.push(detailRow(label, answer, ANSWER_STYLE[item.tone]));
+      if (item.photos.length) rows.push(photoGrid(item.photos));
+    }
+  }
+  if (input.notes?.trim()) {
+    rows.push(
+      `<tr><td colspan="2" style="padding:22px 0 10px;border-bottom:1px solid ${PALETTE.rule};font-size:13px;font-weight:700">NOTES</td></tr>`,
+      `<tr><td colspan="2" style="padding:11px 0;font-size:14px;font-weight:600">${multiline(input.notes.trim())}</td></tr>`,
+    );
+  }
+  if (input.photosLeftOut) {
+    rows.push(
+      `<tr><td colspan="2" style="padding:14px 0 0;font-size:13px;color:${PALETTE.muted}">${input.photosLeftOut} more ${input.photosLeftOut === 1 ? "photo is" : "photos are"} in the app.</td></tr>`,
+    );
+  }
+  const details = `<p style="font-size:19px;font-weight:600;margin:0 0 6px">Submission Details${link}</p>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows.join("")}</table>`;
 
-  const html = `<!doctype html>
-<html><body style="margin:0;background:${PALETTE.surface};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:${PALETTE.ink}">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${PALETTE.surface};padding:24px 12px">
-    <tr><td align="center">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#fff;border:1px solid ${PALETTE.line};border-radius:12px;padding:24px">
-        <tr><td>
-          ${criticalBanner}
-          <p style="font-size:12px;color:${PALETTE.muted};margin:0 0 2px">${escapeHtml(input.orgName)}</p>
-          <h1 style="font-size:19px;margin:0 0 4px;color:${PALETTE.ink}">${escapeHtml(input.checklistName)}</h1>
-          <p style="font-size:14px;margin:0;color:${PALETTE.ink}">${escapeHtml(input.storeName)} <span style="color:${PALETTE.muted}">(#${escapeHtml(input.storeCode)})</span></p>
-          <p style="font-size:13px;color:${PALETTE.muted};margin:2px 0 0">${escapeHtml(input.localDate)} · completed by ${escapeHtml(input.submittedBy)}</p>
-
-          <p style="margin:20px 0 0;font-size:24px;font-weight:700;color:${verdictColour}">
-            ${escapeHtml(formatScore(input.score))}
-            <span style="font-size:14px;font-weight:600">· ${escapeHtml(verdict)}</span>
-          </p>
-          <p style="font-size:13px;color:${PALETTE.muted};margin:2px 0 0">
-            ${input.itemsFailed} of ${input.itemsTotal} checks failed
-          </p>
-
-          ${failureBlock}
-          ${link}
-
-          <p style="font-size:12px;color:${PALETTE.muted};margin:24px 0 0;padding-top:16px;border-top:1px solid ${PALETTE.line}">
-            Sent by ${escapeHtml(input.orgName)} Checklists.
-          </p>
-        </td></tr>
-      </table>
-    </td></tr>
-  </table>
-</body></html>`;
-
+  const html = frame(input, [header, ...(attention ? [attention] : []), details]);
   return { subject, text, html };
 }
 
@@ -223,24 +401,9 @@ export function isEmail(value: string): boolean {
 // same place.
 // ---------------------------------------------------------------------------
 
-function shell(orgName: string, body: string, banner = ""): string {
-  return `<!doctype html>
-<html><body style="margin:0;background:${PALETTE.surface};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:${PALETTE.ink}">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${PALETTE.surface};padding:24px 12px">
-    <tr><td align="center">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#fff;border:1px solid ${PALETTE.line};border-radius:12px;padding:24px">
-        <tr><td>
-          ${banner}
-          <p style="font-size:12px;color:${PALETTE.muted};margin:0 0 2px">${escapeHtml(orgName)}</p>
-          ${body}
-          <p style="font-size:12px;color:${PALETTE.muted};margin:24px 0 0;padding-top:16px;border-top:1px solid ${PALETTE.line}">
-            Sent by ${escapeHtml(orgName)} Checklists. An administrator chooses who gets these under Admin → Email.
-          </p>
-        </td></tr>
-      </table>
-    </td></tr>
-  </table>
-</body></html>`;
+/** The other emails: one card in the shared frame. */
+function shell(input: { orgName: string; logoUrl?: string | null }, body: string): string {
+  return frame(input, [body]);
 }
 
 function button(url: string | null, label: string): string {
@@ -262,6 +425,7 @@ function footerText(orgName: string, url: string | null, label: string): string[
 
 export function buildTestEmail(input: {
   orgName: string;
+  logoUrl?: string | null;
   sentBy: string;
   from: string;
   url: string | null;
@@ -275,7 +439,7 @@ export function buildTestEmail(input: {
     ...footerText(input.orgName, input.url, "Open the app"),
   ].join("\n");
   const html = shell(
-    input.orgName,
+    input,
     `<h1 style="font-size:19px;margin:0 0 8px">Email is working</h1>
      <p style="font-size:14px;margin:0">This came from <strong>${escapeHtml(input.from)}</strong>, sent by ${escapeHtml(input.sentBy)} from Admin → Email.</p>
      <p style="font-size:14px;margin:8px 0 0">Alerts and reports will arrive the same way.</p>
@@ -288,6 +452,8 @@ export function buildTestEmail(input: {
 
 export interface ActionAssignedInput {
   orgName: string;
+  /** Absolute URL of the organization's logo. */
+  logoUrl?: string | null;
   title: string;
   description: string | null;
   storeCode: string;
@@ -320,7 +486,7 @@ export function buildActionAssignedEmail(input: ActionAssignedInput): BuiltEmail
     ? `<span style="background:${PALETTE.fail};color:#fff;font-size:11px;font-weight:700;padding:2px 6px;border-radius:4px;margin-left:6px">CRITICAL</span>`
     : "";
   const html = shell(
-    input.orgName,
+    input,
     `<h1 style="font-size:19px;margin:0 0 4px">${escapeHtml(input.title)}${flag}</h1>
      <p style="font-size:14px;margin:0">${escapeHtml(input.storeName)} <span style="color:${PALETTE.muted}">(#${escapeHtml(input.storeCode)})</span></p>
      <p style="font-size:13px;color:${PALETTE.muted};margin:10px 0 0">${escapeHtml(who)} by ${escapeHtml(input.assignedBy)}.</p>
@@ -344,6 +510,8 @@ export interface CloseAreaVerdict {
 
 export interface CloseNeedsBetterInput {
   orgName: string;
+  /** Absolute URL of the organization's logo. */
+  logoUrl?: string | null;
   storeCode: string;
   storeName: string;
   /** The night being rated, formatted. */
@@ -379,7 +547,7 @@ export function buildCloseNeedsBetterEmail(input: CloseNeedsBetterInput): BuiltE
     )
     .join("");
   const html = shell(
-    input.orgName,
+    input,
     `<h1 style="font-size:19px;margin:0 0 4px">Last night's close needs better</h1>
      <p style="font-size:14px;margin:0">${escapeHtml(input.storeName)} <span style="color:${PALETTE.muted}">(#${escapeHtml(input.storeCode)})</span></p>
      <p style="font-size:13px;color:${PALETTE.muted};margin:2px 0 0">${escapeHtml(input.closeDate)} · rated by ${escapeHtml(input.ratedBy)}</p>
@@ -403,6 +571,8 @@ export interface ReportStore {
 
 export interface DailyReportInput {
   orgName: string;
+  /** Absolute URL of the organization's logo. */
+  logoUrl?: string | null;
   /** The day reported on, formatted: "Monday, November 30, 2026". */
   day: string;
   /** "All 43 stores", "Your 6 stores". */
@@ -532,7 +702,7 @@ export function buildDailyReportEmail(input: DailyReportInput): BuiltEmail {
     : "";
 
   const html = shell(
-    input.orgName,
+    input,
     `<h1 style="font-size:19px;margin:0 0 2px">Daily report</h1>
      <p style="font-size:13px;color:${PALETTE.muted};margin:0">${escapeHtml(input.day)} · ${escapeHtml(input.scope)}</p>
      <p style="margin:18px 0 0;font-size:28px;font-weight:700;color:${headline.colour}">

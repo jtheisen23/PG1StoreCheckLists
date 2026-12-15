@@ -145,6 +145,16 @@ export function scoreSubmission(
   return { score, passed, itemsTotal, itemsPassed, itemsFailed, criticalFailure };
 }
 
+/**
+ * The words on a pass/fail item's buttons. A label written as a question —
+ * "Is the open sign on?" — is answered Yes or No; a statement is Pass or Fail.
+ * The runner and the emailed snapshot both use this, so the email says what
+ * the person actually tapped.
+ */
+export function passFailWords(label: string): { pass: string; fail: string } {
+  return label.trim().endsWith("?") ? { pass: "Yes", fail: "No" } : { pass: "Pass", fail: "Fail" };
+}
+
 /** Human-readable answer for exports, logs and list views. */
 export function formatAnswer(
   item: Pick<ScorableItem, "type" | "id"> & { unit?: string | null },

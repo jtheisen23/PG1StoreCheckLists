@@ -3,13 +3,12 @@ import "server-only";
 import { ActionStatus, type Role } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
-import { appUrl, mailStatus, openMailer } from "@/lib/email";
+import { mailStatus, openMailer } from "@/lib/email";
 import { buildDailyReportEmail, type DailyReportInput } from "@/lib/email-content";
 import { mergeRecipients, placesCoveredBy, type Place } from "@/lib/email-rules";
 import { businessDateKey, shiftDateKey } from "@/lib/time";
-import { getBranding } from "./branding";
 import { getExecutionData } from "./execution";
-import { deliver, peopleWithRoles } from "./notifications";
+import { deliver, emailBrand, peopleWithRoles } from "./notifications";
 
 /*
  * The morning report: yesterday's execution for the stores a person covers.
@@ -53,12 +52,13 @@ export async function buildReport(
         dueAt: { lt: now },
       },
     }),
-    getBranding(),
+    emailBrand(),
   ]);
-  const origin = appUrl();
+  const { origin, logoUrl } = branding;
 
   return {
     orgName: branding.orgName,
+    logoUrl,
     day: readableDay(data.range.from),
     scope,
     rate: data.rate,

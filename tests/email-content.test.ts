@@ -11,8 +11,10 @@ import {
   dailyReportSubject,
   isEmail,
   parseRecipients,
+  snapshotSections,
   submissionSubject,
   type DailyReportInput,
+  type SnapshotRow,
   type SubmissionEmailInput,
 } from "../src/lib/email-content";
 
@@ -283,4 +285,146 @@ test("the test email says where it came from", () => {
   });
   assert.equal(subject, "Test email from PG1 Restaurants Checklists");
   assert.match(text, /checklists@pg1\.test/);
+});
+
+// --- the snapshot: the whole walk, as the old reports sent it -------------------
+
+function row(over: Partial<SnapshotRow>): SnapshotRow {
+  return {
+    sectionTitle: "EXTERIOR & DINING AREA",
+    sectionPosition: 1,
+    position: 0,
+    label: "Is the open sign on?",
+    type: "PASS_FAIL",
+    unit: null,
+    critical: false,
+    passed: true,
+    naFlag: false,
+    boolValue: true,
+    numericValue: null,
+    value: null,
+    selected: [],
+    note: null,
+    photos: [],
+    ...over,
+  };
+}
+
+test("a snapshot puts the walk back in the order it was walked", () => {
+  const sections = snapshotSections([
+    row({ sectionTitle: "PRODUCT", sectionPosition: 3, position: 0, label: "Bread Quality and Quantity good?" }),
+    row({ sectionPosition: 1, position: 1, label: "Is the open sign on?" }),
+    row({ sectionTitle: "VISIT", sectionPosition: 0, position: 0, label: "Time in", type: "TEXT", value: "3:30pm", passed: null, boolValue: null }),
+    row({ sectionPosition: 1, position: 0, label: "Is the exterior sign functional and in good repair?" }),
+  ]);
+  assert.deepEqual(
+    sections.map((s) => [s.title, s.items.map((i) => i.label)]),
+    [
+      ["VISIT", ["Time in"]],
+      ["EXTERIOR & DINING AREA", ["Is the exterior sign functional and in good repair?", "Is the open sign on?"]],
+      ["PRODUCT", ["Bread Quality and Quantity good?"]],
+    ],
+  );
+});
+
+test("answers read the way the person tapped them", () => {
+  const [section] = snapshotSections([
+    row({ position: 0, label: "Is the open sign on?", boolValue: true, passed: true }),
+    row({ position: 1, label: "Production Pro Chart Filled Out", boolValue: false, passed: false }),
+    row({ position: 2, label: "Walk-in at or below 41°F", type: "TEMPERATURE", numericValue: 46, unit: "°F", passed: false, boolValue: null }),
+    row({ position: 3, label: "Time out", type: "TEXT", value: "6:10pm", passed: null, boolValue: null }),
+    row({ position: 4, label: "Grill area", naFlag: true, passed: null, boolValue: null }),
+    row({ position: 5, label: "Photo of dining area", type: "PHOTO", passed: null, boolValue: null, photos: [{ src: "https://blob.test/a.jpg", alt: "a" }] }),
+    row({ position: 6, label: "Trash taken out", type: "CHECKBOX", boolValue: true, passed: true }),
+  ]);
+  assert.deepEqual(
+    section.items.map((i) => [i.answer, i.tone]),
+    [
+      ["Yes", "pass"],
+      ["Fail", "fail"],
+      ["46 °F", "fail"],
+      ["6:10pm", "value"],
+      ["N/A", "na"],
+      ["", "none"],
+      ["Done", "pass"],
+    ],
+  );
+});
+
+test("the snapshot email carries every section, answer and photo", () => {
+  const sections = snapshotSections([
+    row({ position: 0, label: "Is the open sign on?", photos: [{ src: "https://blob.test/open.jpg", alt: "Open sign" }, { src: "cid:photo-2@checklists", alt: "Door" }] }),
+    row({ position: 1, label: "Restrooms Clean and Stocked?", boolValue: false, passed: false, note: "Paper towels out" }),
+  ]);
+  const { html, text } = buildSubmissionEmail(
+    input({
+      sections,
+      submittedAt: "December 1, 2026 6:10 PM (EST)",
+      logoUrl: "https://checklists.pg1.test/brand-logo.png",
+      notes: "Very proud of the team!",
+    }),
+  );
+  assert.match(html, /Submission Details/);
+  assert.match(html, /EXTERIOR &amp; DINING AREA/);
+  assert.match(html, /Submitted December 1, 2026 6:10 PM \(EST\)/);
+  assert.match(html, /src="https:\/\/blob\.test\/open\.jpg"/);
+  assert.match(html, /src="cid:photo-2@checklists"/);
+  assert.match(html, /src="https:\/\/checklists\.pg1\.test\/brand-logo\.png"/);
+  // A failure carries a word and a shape, not only a colour.
+  assert.match(html, /✕ No/);
+  assert.match(html, /Paper towels out/);
+  assert.match(html, /Very proud of the team!/);
+  assert.match(html, /View in the app/);
+  assert.match(text, /EXTERIOR & DINING AREA\n  Is the open sign on\? — Yes/);
+  assert.match(text, /Restrooms Clean and Stocked\? — ✕ No/);
+});
+
+test("what failed is listed before the whole walk", () => {
+  const { html } = buildSubmissionEmail(input({ sections: snapshotSections([row({})]) }));
+  assert.ok(html.indexOf("Needs attention") < html.indexOf("Submission Details"));
+});
+
+test("photos too many to carry are counted, not dropped silently", () => {
+  const { html, text } = buildSubmissionEmail(input({ sections: [], photosLeftOut: 3 }));
+  assert.match(html, /3 more photos are in the app/);
+  assert.match(text, /3 more photos are in the app/);
+});
+
+test("a snapshot escapes everything a store typed", () => {
+  const { html } = buildSubmissionEmail(
+    input({
+      sections: snapshotSections([
+        row({ label: "Notes", type: "TEXT", value: "<script>x</script>", passed: null, boolValue: null, note: '<img src=x onerror="1">' }),
+      ]),
+      notes: "<b>bold</b>",
+    }),
+  );
+  assert.ok(!html.includes("<script>x</script>"));
+  assert.ok(!html.includes("<img src=x"));
+  assert.ok(!html.includes("<b>bold</b>"));
+});
+
+test("a 230-question audit stays under the size Gmail clips at", () => {
+  const rows: SnapshotRow[] = Array.from({ length: 230 }, (_, i) =>
+    row({
+      sectionTitle: `SECTION ${Math.floor(i / 7)}`,
+      sectionPosition: Math.floor(i / 7),
+      position: i,
+      label: `Is the equipment in area ${i} clean, in good repair and working as it should?`,
+    }),
+  );
+  const { html } = buildSubmissionEmail(input({ sections: snapshotSections(rows) }));
+  // Gmail shows "[Message clipped]" past 102 KB of HTML.
+  assert.ok(Buffer.byteLength(html) < 100_000, `${Buffer.byteLength(html)} bytes`);
+});
+
+test("what someone typed keeps its line breaks", () => {
+  const { html } = buildSubmissionEmail(
+    input({
+      sections: snapshotSections([
+        row({ label: "Summary", type: "TEXT", value: "- Chart not filled out.\n\nOverall very clean.", passed: null, boolValue: null }),
+      ]),
+    }),
+  );
+  assert.match(html, /- Chart not filled out\.<br><br>Overall very clean\./);
 });

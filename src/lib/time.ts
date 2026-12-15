@@ -176,3 +176,25 @@ export function windowLabel(start: string, end: string): string {
   const to = clockLabel(end);
   return from.slice(-2) === to.slice(-2) ? `${from.slice(0, -3)}–${to}` : `${from}–${to}`;
 }
+
+/**
+ * "December 1, 2026 6:10 PM (EST)": a moment on a store's own clock, with its
+ * zone named, as the emailed snapshot states when a walk was submitted.
+ */
+export function formatStoreMoment(at: Date, timeZone: string): string {
+  const date = new Intl.DateTimeFormat("en-US", {
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+    timeZone,
+  }).format(at);
+  const time = new Intl.DateTimeFormat("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone,
+  }).format(at);
+  const zone = new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "short" })
+    .formatToParts(at)
+    .find((part) => part.type === "timeZoneName")?.value;
+  return `${date} ${time}${zone ? ` (${zone})` : ""}`;
+}
