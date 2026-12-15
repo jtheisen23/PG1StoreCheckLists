@@ -185,6 +185,7 @@ export default async function UsersPage() {
 function accessOf(person: {
   id: string;
   name: string;
+  email: string;
   role: Role;
   rights: UserRights;
   scopes: { level: ScopeLevel; regionId: string | null; districtId: string | null; locationId: string | null }[];
@@ -200,6 +201,7 @@ function accessOf(person: {
   return {
     id: person.id,
     name: person.name,
+    email: person.email,
     role: person.role,
     rights: person.rights,
     level,

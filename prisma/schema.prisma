@@ -126,8 +126,8 @@ enum Role {
 /// What someone may configure, independent of their job.
 enum UserRights {
   EMPLOYEE // no Admin section
-  CONFIG_ADMIN // everything in Admin except Email; cannot make or change an ADMIN
-  ADMIN // everything, Email included
+  CONFIG_ADMIN // everything in Admin except the sending account and branding; cannot make or change an ADMIN
+  ADMIN // everything, the sending account and branding included
 }
 
 enum ScopeLevel {
