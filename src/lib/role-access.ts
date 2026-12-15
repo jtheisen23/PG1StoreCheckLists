@@ -13,8 +13,9 @@ import type { Role, UserRights } from "@prisma/client";
  * A person has two separate answers here. Their **role** is their job —
  * President down to Team Member — and decides what they do in the stores they
  * see: lead, assign, verify. Their **rights** decide what they may configure:
- * an Employee has no Admin section, a Config Admin has all of it except Email,
- * an Administrator has everything. The two are chosen apart on purpose, so a
+ * an Employee has no Admin section, a Config Admin has all of it except the
+ * account email is sent from and the branding, an Administrator has
+ * everything. The two are chosen apart on purpose, so a
  * Vice President can be trusted with the checklists and still be a Vice
  * President.
  *
@@ -38,11 +39,11 @@ export interface RoleHolder extends RightsHolder {
 export const RIGHTS_ORDER: UserRights[] = ["EMPLOYEE", "CONFIG_ADMIN", "ADMIN"];
 
 /**
- * The two administrator rights. Both run the Admin section. A Config Admin is
- * everything an Administrator is except two things: they cannot reach email
- * (the account, its rules, or a checklist's own recipients), and they cannot
- * make anyone an Administrator or change an Administrator's account — either
- * would be a way round the first.
+ * The two administrator rights. Both run the Admin section, email rules
+ * included. A Config Admin is everything an Administrator is except two
+ * things: they cannot change the account the app sends email from or the
+ * company's branding, and they cannot make anyone an Administrator or change
+ * an Administrator's account — either would be a way round the first.
  */
 export const ADMIN_RIGHTS: UserRights[] = ["CONFIG_ADMIN", "ADMIN"];
 
@@ -91,20 +92,38 @@ export function canManageLocations(user: RightsHolder) {
 }
 
 /**
- * Connecting the company's mail account and deciding who is emailed what —
- * the rules under Admin → Email and a checklist's own list of addresses.
- * Full Administrators only, so a Config Admin finds Email locked: the account
- * sends as the company, and a rule can put every store's results in somebody's
- * inbox.
+ * Deciding who is emailed what: the alert rules and daily report under
+ * Admin → Email, and a checklist's own list of addresses. Either kind of
+ * administrator — setting up what the stores are asked to do includes who
+ * hears about it. A rule can send any store's results to any address it
+ * names, so every change to one is in the Activity log.
  */
-export function canManageEmail(user: RightsHolder) {
+export function canManageEmailRules(user: RightsHolder) {
+  return isAdministrator(user);
+}
+
+/**
+ * Connecting, changing, testing or disconnecting the account the app sends
+ * from. Full Administrators only: it is the company's own mailbox and its
+ * App Password, and every email the app sends goes out in its name.
+ */
+export function canManageEmailAccount(user: RightsHolder) {
+  return user.rights === "ADMIN";
+}
+
+/**
+ * The company's logo and name, on every page and every email. Full
+ * Administrators only: it is the company's identity, not store setup.
+ */
+export function canManageBranding(user: RightsHolder) {
   return user.rights === "ADMIN";
 }
 
 /**
  * Whether `actor` may hand out `rights`, adding a person or editing one. Only
  * an Administrator makes an Administrator: a Config Admin who could would
- * simply make one and sign in as it, and Email would be locked in name only.
+ * simply make one and sign in as it, and the sending account and branding
+ * would be locked in name only.
  * Every job title is anyone's to give who manages people — a role grants no
  * configuration.
  */
@@ -125,7 +144,7 @@ export function grantableRights(actor: RightsHolder): UserRights[] {
  *
  * A Config Admin manages everyone except an Administrator. Setting an
  * Administrator's password is signing in as them, and deactivating the last
- * one leaves nobody who can reach Email.
+ * one leaves nobody who can change the sending account or the branding.
  */
 export function personChangeProblem(actor: RightsHolder, target: RightsHolder): string | null {
   if (!canManageUsers(actor)) return "Administrator access is required.";

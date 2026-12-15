@@ -159,7 +159,7 @@ async function main() {
     },
   });
 
-  // Everything in Admin except Email.
+  // Everything in Admin except the sending account and branding.
   await prisma.user.create({
     data: {
       orgId: org.id,

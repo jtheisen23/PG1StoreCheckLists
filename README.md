@@ -79,11 +79,13 @@ region, district and store.
   admin can onboard someone without leaving what they were looking at, and
   **Edit role & access** on anyone's row changes their role, rights or stores
   later.
-- **Config Admin** rights: all of Admin except Email, which shows locked, on
+- **Config Admin** rights: all of Admin, email alerts included, except the
+  sending account and the branding, which show *Locked · Administrators only*, on
   top of whatever the person's job is — a Vice President who edits the
   checklists stays a Vice President. A Config Admin cannot make anyone an
   Administrator or touch an Administrator's account
-- **Email** (Administrators only): connect the company's Google account in the app, then add rules —
+- **Email**: an Administrator connects the company's Google account in the app; either kind of
+  administrator then adds rules —
   a daily execution report each morning, and alerts when a checklist or a
   critical item fails, an action is assigned, or a close is rated Needs
   better. Recipients by role follow the roster, so each leader hears about
@@ -143,7 +145,7 @@ account uses the password `checklists2026` (override with `SEED_PASSWORD`).
 | Role | Email | Sees |
 |---|---|---|
 | Administrator (rights) | `admin@pg1.test` | Everything |
-| Config Admin (rights) | `config@pg1.test` | Everything; all of Admin except Email |
+| Config Admin (rights) | `config@pg1.test` | Everything; all of Admin except the sending account and branding |
 | Regional Director | `rd.midwest@pg1.test` | One region |
 | District Manager | `dm.chicagometro@pg1.test` | One district |
 | General Manager | `gm.1@pg1.test` | One store |

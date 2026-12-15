@@ -17,11 +17,12 @@ const TABS = [
 ];
 
 /**
- * A Config Admin still sees the Email tab, with a padlock: it leads to a page
- * that says the section is locked and who can change it, rather than a gap in
- * the row they might take for a missing feature.
+ * A tab this person may look at but not change carries a padlock — Branding,
+ * for a Config Admin. It leads to a page that says it is locked and who can
+ * change it, rather than a gap in the row they might take for a missing
+ * feature.
  */
-export function AdminTabs({ emailLocked }: { emailLocked: boolean }) {
+export function AdminTabs({ locked: lockedTabs }: { locked: string[] }) {
   const pathname = usePathname();
   return (
     // The tabs are wider than a phone: the row scrolls rather than pushing the
@@ -29,7 +30,7 @@ export function AdminTabs({ emailLocked }: { emailLocked: boolean }) {
     <div className="-mx-4 mb-5 flex gap-1.5 overflow-x-auto border-b px-4 pb-3 md:mx-0 md:px-0">
       {TABS.map((tab) => {
         const active = pathname.startsWith(tab.href);
-        const locked = emailLocked && tab.href === "/admin/email";
+        const locked = lockedTabs.includes(tab.href);
         return (
           <Link
             key={tab.href}

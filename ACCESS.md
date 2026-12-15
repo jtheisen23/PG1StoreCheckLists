@@ -79,14 +79,17 @@ Every person has three things, chosen separately on their row:
   corrective actions, verify them.
 - **User rights** — what they may configure:
   - **Employee** — no Admin section. Almost everybody.
-  - **Config Admin** — everything in Admin except Email: stores, checklists,
-    schedules, close rating, sub specs, people and branding. The Email tab
-    shows a padlock, and a checklist's *Email this audit* list is read-only.
-    They also cannot make anyone an Administrator, or change an
-    Administrator's role, rights, stores or password, or deactivate one — any
-    of those would be a way round the lock. They can manage everyone else,
-    other Config Admins included.
-  - **Administrator** — everything, including **Admin → Email**.
+  - **Config Admin** — everything in Admin except the sending account and
+    the branding: stores, checklists, schedules, close rating, sub specs,
+    people, the email alert rules and daily report, and a checklist's *Email
+    this audit* list. On **Admin → Email** the sending account shows
+    *Locked · Administrators only*; so does **Admin → Branding**, whose tab
+    carries a padlock. They also cannot make anyone an Administrator, or
+    change an Administrator's role, rights, stores or password, or deactivate
+    one — any of those would be a way round the lock. They can manage
+    everyone else, other Config Admins included.
+  - **Administrator** — everything, including the sending account and the
+    branding.
 - **Sees** — which stores' walks, scores, actions and email they get.
 
 Because they are separate, a Vice President who needs to edit the checklists

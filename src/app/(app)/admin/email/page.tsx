@@ -2,12 +2,12 @@ import type { Metadata } from "next";
 
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { canManageEmail } from "@/lib/permissions";
+import { canManageEmailAccount } from "@/lib/permissions";
 import { appUrl, formatFrom, mailStatus } from "@/lib/email";
 import { REPORT_SEND_UTC_HOUR, TRIGGERS, TRIGGER_ORDER, describeRecipients } from "@/lib/email-rules";
 import { ROLE_LABELS } from "@/lib/role-labels";
 import { relativeTime } from "@/lib/time";
-import { Badge, Card, CardHeader, EmptyState, LockGlyph, PageHeader } from "@/components/ui";
+import { AdminOnlyBadge, Badge, Card, CardHeader, EmptyState, PageHeader } from "@/components/ui";
 import { ConfirmButton } from "@/components/confirm-button";
 import { deleteEmailRule, disconnectEmail, setEmailRuleEnabled } from "@/server/email-service";
 import {
@@ -37,11 +37,11 @@ function reportTime(timeZone: string): string {
 
 export default async function EmailPage() {
   const user = await requireUser();
-  // A Config Admin reaches the rest of Admin; this section is locked to them.
-  // Nothing below is read for them — not the account, the rules or who was sent what.
-  if (!canManageEmail(user)) return <EmailLocked orgId={user.orgId} />;
+  // Either kind of administrator sets the rules (the layout has already
+  // checked that); only a full Administrator touches the account they go out from.
+  const accountEditable = canManageEmailAccount(user);
 
-  const [status, account, rules, templates, deliveries, org] = await Promise.all([
+  const [status, account, rules, templates, deliveries, org, administrators] = await Promise.all([
     mailStatus(user.orgId),
     prisma.emailAccount.findUnique({ where: { orgId: user.orgId }, select: { address: true, fromName: true, updatedAt: true } }),
     prisma.emailRule.findMany({ where: { orgId: user.orgId }, orderBy: { createdAt: "asc" } }),
@@ -57,6 +57,13 @@ export default async function EmailPage() {
       select: { id: true, kind: true, subject: true, recipients: true, sent: true, error: true, createdAt: true },
     }),
     prisma.organization.findUnique({ where: { id: user.orgId }, select: { timezone: true } }),
+    accountEditable
+      ? []
+      : prisma.user.findMany({
+          where: { orgId: user.orgId, rights: "ADMIN", active: true },
+          select: { name: true },
+          orderBy: { name: "asc" },
+        }),
   ]);
 
   const connected = status.driver === "smtp";
@@ -93,7 +100,13 @@ export default async function EmailPage() {
               }
             />
             <div className="flex flex-col gap-4 px-5 py-4">
-              {status.source === "deployment" ? (
+              {!accountEditable ? (
+                <AccountLocked
+                  sendingAs={status.address ? formatFrom(status.address, status.fromName) : null}
+                  unreadable={status.unreadable}
+                  administrators={administrators.map((a) => a.name)}
+                />
+              ) : status.source === "deployment" ? (
                 <>
                   <p className="text-[13px]">
                     Sending as <strong>{status.address}</strong>. This account is set in the deployment&apos;s
@@ -288,39 +301,43 @@ export default async function EmailPage() {
   );
 }
 
-/** What a Config Admin sees on the Email tab: that it is locked, and who to ask. */
-async function EmailLocked({ orgId }: { orgId: string }) {
-  const admins = await prisma.user.findMany({
-    where: { orgId, rights: "ADMIN", active: true },
-    select: { name: true },
-    orderBy: { name: "asc" },
-  });
-
+/**
+ * The sending account as a Config Admin sees it: which address mail goes out
+ * from, that it is locked, and who can change it. The rules beside it are theirs.
+ */
+function AccountLocked({
+  sendingAs,
+  unreadable,
+  administrators,
+}: {
+  sendingAs: string | null;
+  unreadable: boolean;
+  administrators: string[];
+}) {
   return (
     <>
-      <PageHeader title="Email" />
-      <Card as="section" className="max-w-2xl">
-        <CardHeader
-          title="Email is locked"
-          action={
-            <Badge>
-              <LockGlyph /> Locked
-            </Badge>
-          }
-        />
-        <div className="text-muted flex flex-col gap-2 px-5 py-4 text-[13px]">
+      <div className="text-[13px]">
+        {sendingAs && !unreadable ? (
           <p>
-            Only an Administrator can connect the account the app sends from, decide which alerts and
-            reports go out and to whom, or change a checklist&apos;s own list of addresses. Everything
-            else under Admin is yours to change.
+            Sending as <strong>{sendingAs}</strong>
           </p>
-          <p>
-            {admins.length
-              ? `Ask ${admins.length === 1 ? "your Administrator" : "an Administrator"} — ${admins.map((a) => a.name).join(", ")} — if an email needs to change.`
-              : "Ask an Administrator if an email needs to change."}
+        ) : unreadable ? (
+          <p className="rounded-lg px-3 py-2 text-[12px]" style={{ background: "var(--warn-bg)", color: "var(--warn)" }}>
+            ◆ The account&apos;s password can no longer be read, so nothing is being sent. An Administrator
+            needs to connect it again.
           </p>
-        </div>
-      </Card>
+        ) : (
+          <p>No account is connected yet, so nothing is sent.</p>
+        )}
+      </div>
+      <div>
+        <AdminOnlyBadge />
+      </div>
+      <p className="text-muted text-[12px]">
+        Only an Administrator can connect, change, test or disconnect the account the app sends from
+        {administrators.length ? ` — ${administrators.join(", ")}` : ""}. The rules on this page are
+        yours to change.
+      </p>
     </>
   );
 }

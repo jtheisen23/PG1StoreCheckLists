@@ -33,17 +33,19 @@ npm run typecheck && npm test && npm run build
   decides what they may configure, so a Vice President can edit checklists
   and still be a Vice President. Never put an administrator back into `Role`.
   Either kind of administrator runs the Admin section (`isAdministrator`) and
-  counts as leadership (`isLeader`) whatever their job. A Config Admin finds
-  Email locked — the account, the rules and a checklist's own recipients
-  (`canManageEmail`) — and cannot make anyone an `ADMIN` or change an
+  counts as leadership (`isLeader`) whatever their job, and sets the email
+  rules and a checklist's own recipients (`canManageEmailRules`). A Config
+  Admin finds two things locked, shown with "Locked · Administrators only":
+  the account email is sent from (`canManageEmailAccount`) and the branding
+  (`canManageBranding`). They cannot make anyone an `ADMIN` or change an
   `ADMIN`'s account (`canGrantRights`, `personChangeProblem`), because either
   would be a way round the lock. Check those on the server, not just by hiding
   a control; anywhere that asks "is this an administrator" uses
-  `isAdministrator`, never `rights === "ADMIN"`, unless it means Email or
-  authority over another Administrator. Rights are not a scope: which stores'
-  walks, scores and email an administrator gets is their `UserScope` rows like
-  anyone else's, so the developer holds an ORG scope and a VP with Config Admin
-  rights keeps their own patch.
+  `isAdministrator`, never `rights === "ADMIN"`, unless it means the sending
+  account, the branding or authority over another Administrator. Rights are
+  not a scope: which stores' walks, scores and email an administrator gets is
+  their `UserScope` rows like anyone else's, so the developer holds an ORG
+  scope and a VP with Config Admin rights keeps their own patch.
 - **Scoping is not optional.** Any query touching store data must be filtered
   by `getAccessibleLocationIds(user)` (or `assertLocationAccess`). Role alone
   is never sufficient, and nor are rights — a user's `UserScope` rows decide

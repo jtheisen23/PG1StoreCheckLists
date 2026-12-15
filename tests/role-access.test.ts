@@ -6,7 +6,9 @@ import {
   RIGHTS_ORDER,
   canAssignActions,
   canGrantRights,
-  canManageEmail,
+  canManageBranding,
+  canManageEmailAccount,
+  canManageEmailRules,
   canManageLocations,
   canManageTemplates,
   canManageUsers,
@@ -66,13 +68,21 @@ test("a job title never makes anyone an administrator; only rights do", () => {
   }
 });
 
-test("only a full administrator can connect email or decide who is emailed", () => {
+test("either kind of administrator decides who is emailed; no job title does", () => {
   for (const person of EVERYONE) {
     assert.equal(
-      canManageEmail(person),
-      person.rights === UserRights.ADMIN,
+      canManageEmailRules(person),
+      ADMINISTRATORS.includes(person.rights),
       `${person.role} with ${person.rights}`,
     );
+  }
+});
+
+test("only a full administrator changes the sending account or the branding", () => {
+  for (const person of EVERYONE) {
+    const who = `${person.role} with ${person.rights}`;
+    assert.equal(canManageEmailAccount(person), person.rights === UserRights.ADMIN, `${who}: sending account`);
+    assert.equal(canManageBranding(person), person.rights === UserRights.ADMIN, `${who}: branding`);
   }
 });
 
@@ -98,7 +108,9 @@ test("a vice president with config rights edits checklists and stays a vice pres
   assert.equal(canManageTemplates(vp), true);
   assert.equal(canManageUsers(vp), true);
   assert.equal(canManageLocations(vp), true);
-  assert.equal(canManageEmail(vp), false);
+  assert.equal(canManageEmailRules(vp), true);
+  assert.equal(canManageEmailAccount(vp), false);
+  assert.equal(canManageBranding(vp), false);
   assert.equal(isLeader(vp), true);
   assert.equal(canSeeDashboard(vp), true);
   assert.equal(canVerifyActions(vp), true);
@@ -118,7 +130,7 @@ test("administrator rights bring the leadership views, whatever the job", () => 
   }
 });
 
-test("a config admin cannot get round the Email lock through People", () => {
+test("a config admin cannot get round the sending account and branding lock through People", () => {
   const config = { id: "c1", ...as(Role.VICE_PRESIDENT, UserRights.CONFIG_ADMIN) };
   const otherConfig = { id: "c2", ...as(Role.GM, UserRights.CONFIG_ADMIN) };
   const admin = { id: "a1", ...as(Role.STAFF, UserRights.ADMIN) };
