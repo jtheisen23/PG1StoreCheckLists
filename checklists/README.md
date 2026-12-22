@@ -113,6 +113,15 @@ The checklist is shared by every store, so equipment one store lacks is
 answered N/A rather than left out: the third sandwich unit is optional, as on
 the sheet, and a store without a digital line marks those two lines N/A.
 
+Not every store has a steam table either, and a store without one marks both
+steam table readings N/A (⋯ beside the reading, then N/A) rather than typing
+one it never took; the lines say so. They stay required rather than optional
+on purpose: a store that does have a steam table cannot skip a critical
+hot-holding reading by leaving it blank, and every N/A is on the record of
+that walk, so a store marking N/A on equipment it has is visible. N/A is not
+scored. The daily sheet's Tuesday "Steam table — clean & detail" line works
+the same way.
+
 ## The slicer cleaning tracker
 
 `slicer-cleaning-tracker.csv` is the Slicer Cleaning Tracking Form. The paper
